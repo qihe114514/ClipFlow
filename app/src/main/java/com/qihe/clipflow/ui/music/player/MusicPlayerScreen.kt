@@ -80,7 +80,9 @@ private fun formatDuration(ms: Long): String {
  * 背景用同一张封面放大后高斯模糊铺底，营造 Apple Music 的沉浸感；
  * 点击封面切到歌词，点击歌词区右侧按钮切回封面。
  *
- * @param coverAlpha 由展开动画驱动：0 → 1 时封面从迷你条位置放大到位。
+ * @param revealProgress 由展开动画驱动（0 → 1）：
+ *   模糊背景从迷你条大小的圆角卡片扩展到整屏，封面同步淡入并放大到位。
+ *   这就是「信息卡片的液态玻璃模糊扩散到全屏」的过渡。
  */
 @Composable
 fun MusicPlayerScreen(
@@ -88,8 +90,12 @@ fun MusicPlayerScreen(
     state: PlayerUiState,
     lyricMode: LyricRenderMode,
     onBack: () -> Unit,
-    coverAlpha: Float = 1f,
+    revealProgress: Float = 1f,
 ) {
+    val reveal = revealProgress.coerceIn(0f, 1f)
+    // 背景从 62% 缩放到 100%，圆角从 20dp 收到 0：视觉上就是卡片铺满屏幕。
+    val backdropScale = 0.62f + 0.38f * reveal
+    val backdropRadius = (20f * (1f - reveal)).dp
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     val track = state.current
@@ -102,6 +108,11 @@ fun MusicPlayerScreen(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = backdropScale
+                    scaleY = backdropScale
+                }
+                .clip(RoundedRectangle(backdropRadius, RoundedCornerStyle.Continuous))
                 .blur(48.dp)
                 .background(Color.Black),
         )
@@ -189,7 +200,13 @@ fun MusicPlayerScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.82f)
                             .aspectRatio(1f)
-                            .graphicsLayer { alpha = coverAlpha }
+                            .graphicsLayer {
+                                // 封面比背景稍晚到位，形成「先铺底、再落位」的层次。
+                                alpha = reveal
+                                val coverScale = 0.72f + 0.28f * reveal
+                                scaleX = coverScale
+                                scaleY = coverScale
+                            }
                             .clip(RoundedRectangle(20.dp, RoundedCornerStyle.Continuous))
                             .clickable { showLyrics = true },
                     )

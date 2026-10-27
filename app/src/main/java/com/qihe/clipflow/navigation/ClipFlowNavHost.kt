@@ -186,15 +186,18 @@ fun ClipFlowNavHost() {
         )
     }
 
-    // 迷你条 → 全屏播放器的共享元素过渡：
-    // 封面从迷你条尺寸放大到播放器尺寸，同时迷你条的玻璃底渐隐。
+    // 迷你条 → 全屏播放器的共享元素过渡。
+    //
+    // 两端各自插值，避免出现「放大后消失」或「先出现再放大」的跳变：
+    // 迷你条一侧的封面边放大边淡出，全屏一侧的封面从小尺寸淡入并放大到位。
     val expandProgress by animateFloatAsState(
         targetValue = if (showFullPlayer) 1f else 0f,
         animationSpec = tween(360, easing = SecondaryPageEasing),
         label = "playerExpand",
     )
-    val coverScale = 1f + expandProgress * 4.2f
-    val coverAlpha = (1f - expandProgress).coerceIn(0f, 1f)
+    val miniCoverScale = 1f + expandProgress * 1.8f
+    val miniCoverAlpha = (1f - expandProgress).coerceIn(0f, 1f)
+
 
     LaunchedEffect(currentRoute, primaryRoutes) {
         val targetPage = primaryRoutes.indexOf(currentRoute)
@@ -477,25 +480,27 @@ fun ClipFlowNavHost() {
                 state = playerState,
                 onExpand = { showFullPlayer = true },
                 onTogglePlay = musicPlayer::togglePlayPause,
-                coverScale = coverScale,
-                coverAlpha = coverAlpha,
+                coverScale = miniCoverScale,
+                coverAlpha = miniCoverAlpha,
             )
         }
 
         // ========== 全屏播放器（Apple Music 风格） ==========
         // 系统返回键先收起播放器，而不是退出应用。
         BackHandler(enabled = showFullPlayer) { showFullPlayer = false }
+        // 不再用整屏上滑：展开动画本身已经是「卡片铺满屏幕」，
+        // 再叠一个位移会让模糊背景和目标位置错位。
         AnimatedVisibility(
             visible = showFullPlayer && playerState.hasTrack,
-            enter = slideInVertically(tween(320, easing = SecondaryPageEasing)) { it } + fadeIn(tween(220)),
-            exit = slideOutVertically(tween(280, easing = SecondaryPageEasing)) { it } + fadeOut(tween(180)),
+            enter = fadeIn(tween(180, easing = SecondaryPageEasing)),
+            exit = fadeOut(tween(200, easing = SecondaryPageEasing)),
         ) {
             MusicPlayerScreen(
                 player = musicPlayer,
                 state = playerState,
                 lyricMode = resolvedLyricMode,
                 onBack = { showFullPlayer = false },
-                coverAlpha = coverAlpha,
+                revealProgress = expandProgress,
             )
         }
         }
