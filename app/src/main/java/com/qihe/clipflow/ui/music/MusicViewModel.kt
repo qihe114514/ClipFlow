@@ -79,8 +79,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearInput() {
         searchJob?.cancel()
+        searchJob = null
         _ui.update {
-            it.copy(input = "", results = emptyList(), collection = null, error = null, selectedIds = emptySet())
+            it.copy(
+                input = "",
+                results = emptyList(),
+                collection = null,
+                error = null,
+                selectedIds = emptySet(),
+                // 取消请求后必须手动复位：被取消的协程不会走到 onFailure，
+                // 否则按钮会永远停在「解析中」。
+                searching = false,
+            )
         }
     }
 
@@ -401,6 +411,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             var finished = 0
             var failed = 0
             val warnings = mutableListOf<String>()
+            val failures = mutableListOf<String>()
             try {
                 for (track in tracks) {
                     _ui.update {
@@ -413,11 +424,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     val warning = StringBuilder()
+                    var lastError: String? = null
                     val result = downloader.download(track, quality) { progress: MusicDownloadProgress ->
                         if (progress.metadataWarning != null) {
                             warning.setLength(0)
                             warning.append(progress.metadataWarning)
                         }
+                        if (progress.error != null) lastError = progress.error
                         _ui.update {
                             it.copy(
                                 batch = it.batch.copy(
@@ -440,6 +453,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         _ui.update { it.copy(downloadedIds = it.downloadedIds + track.id) }
                     } else {
                         failed++
+                        // 把真实原因带回总结里：版权限制、QQ 不可用、保存失败各不相同。
+                        val reason = lastError ?: result.exceptionOrNull()?.message
+                        if (!reason.isNullOrBlank()) {
+                            failures += "《${track.name}》$reason"
+                        }
                     }
                     _ui.update {
                         it.copy(
@@ -466,6 +484,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 append("已完成 $finished 首，已封装封面与歌词")
                             } else {
                                 append("已完成 $finished 首")
+                            }
+                            // 先给失败的真实原因（版权限制 / QQ 不可用 / 保存失败各不相同）。
+                            if (failures.isNotEmpty()) {
+                                append("；")
+                                append(failures.take(2).joinToString("；"))
+                                if (failures.size > 2) append("；等 ${failures.size} 首")
                             }
                             if (warnings.isNotEmpty()) {
                                 append("；")

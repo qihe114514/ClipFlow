@@ -123,6 +123,8 @@ class MusicDownloader(
 
             // 4) 封装 ID3
             emit(current.copy(phase = MusicDownloadPhase.TAGGING, fraction = 0.90f))
+            val hasLyric = !lyricDoc.isEmpty
+            val hasCover = coverBytes != null && coverBytes.isNotEmpty()
             val lrcText = LyricSerializer.toInlineLrc(lyricDoc)
             val tagged = Id3Tagger.write(
                 audioFile,
@@ -131,7 +133,7 @@ class MusicDownloader(
                     artist = track.artists,
                     album = track.album,
                     // USLT 写行级 LRC：部分播放器会原样显示 A2 的 <...> 时间标签。
-                    lyric = if (lyricDoc.isEmpty) "" else LyricSerializer.toLrc(lyricDoc, includeWordTags = false),
+                    lyric = if (hasLyric) LyricSerializer.toLrc(lyricDoc, includeWordTags = false) else "",
                     coverBytes = coverBytes,
                 ),
             )
@@ -169,11 +171,18 @@ class MusicDownloader(
                     fraction = 1f,
                     savedUri = outcome.uri.toString(),
                     // 元数据是否真的写进去了要如实报告，不能无条件宣称「已封装」。
-                    metadataWarning = when {
-                        !tagged -> "音频格式不支持写入标签，封面与歌词未封装"
-                        lrcText.isNotBlank() && !sidecarWritten -> "已写入音频标签，但歌词文件保存失败"
-                        else -> null
-                    },
+                    // 逐项检查：没有歌词 / 没有封面 / 标签写不进去 / 歌词文件失败。
+                    metadataWarning = buildList {
+                        if (!tagged) {
+                            add("音频格式不支持写入标签")
+                        } else {
+                            if (!hasCover) add("未取到封面")
+                            if (!hasLyric) add("没有歌词")
+                        }
+                        if (lrcText.isNotBlank() && !sidecarWritten) add("歌词文件保存失败")
+                    }.takeIf { it.isNotEmpty() }
+                        ?.joinToString("，")
+                        ?.let { if (tagged) it else "$it，封面与歌词未封装" },
                 )
             )
             Result.success(outcome.uri.toString())
@@ -253,7 +262,11 @@ class MusicDownloader(
                     val uri = resolver.insert(collection, values) ?: return@runCatching false
                     try {
                         val output = resolver.openOutputStream(uri)
-                            ?: return@runCatching false
+                        if (output == null) {
+                            // 拿不到输出流也要清掉 pending 行，否则媒体库留一条空条目。
+                            runCatching { resolver.delete(uri, null, null) }
+                            return@runCatching false
+                        }
                         output.use { stream -> stream.write(lrc.toByteArray(Charsets.UTF_8)) }
                         values.clear()
                         values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)

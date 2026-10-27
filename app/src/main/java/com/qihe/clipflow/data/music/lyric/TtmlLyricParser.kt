@@ -70,12 +70,22 @@ object TtmlLyricParser {
 
             paragraph.childNodes.forEachChild { child ->
                 if (child !is Element) {
-                    // <p> 里可能有裸文本节点与 span 交错（部分生成器会这样写），
-                    // 直接忽略会丢字，这里按整段起始时间收进主歌词。
-                    // 必须 trim：缩进换行会让字幕里出现多余空白。
-                    val raw = child.textContent.orEmpty().trim()
-                    if (raw.isNotEmpty()) {
-                        mainWords += LyricWord(lineStart, lineEnd ?: lineStart, raw)
+                    // <p> 里可能有裸文本节点与 span 交错（部分生成器会这样写）。
+                    //
+                    // 关键：英文/罗马音歌词的单词间空格本身就写成 `<span>Re</span> <span>So</span>`
+                    // 这种纯空白文本节点，直接 trim 掉空格会把 "Re So" 粘成 "ReSo"。
+                    // 因此只压缩「含换行的缩进空白」，纯空格保留为单空格。
+                    val raw = child.textContent.orEmpty()
+                    if (raw.isEmpty()) return@forEachChild
+                    val normalized = if (raw.any { it == '\n' || it == '\r' || it == '\u3000' }) {
+                        // 换行/全角空格只可能是排版缩进，不是歌词内容。
+                        raw.filterNot { it == '\n' || it == '\r' || it == '\u3000' }.trim()
+                    } else {
+                        // 保持原样（含单词间空格）。
+                        raw
+                    }
+                    if (normalized.isNotEmpty()) {
+                        mainWords += LyricWord(lineStart, lineEnd ?: lineStart, normalized)
                     }
                     return@forEachChild
                 }
@@ -88,19 +98,23 @@ object TtmlLyricParser {
                 }
             }
 
+            // 文本节点与 span 混排时容易产生连续空格，最后统一收一下，
+            // 但不对中文行做 trim —— 中文歌词本来就不靠空格分词。
+            val normalizedWords = mergeSpaceOnlyWords(normalizeWordSpacing(mainWords))
+
             val agent = paragraph.ttmAttr("agent")
-            if (mainWords.isEmpty()) {
+            if (normalizedWords.isEmpty()) {
                 val text = paragraph.textContent.orEmpty().trim()
                 if (text.isNotEmpty()) {
-                    mainWords += LyricWord(lineStart, lineEnd ?: lineStart, text)
+                    normalizedWords += LyricWord(lineStart, lineEnd ?: lineStart, text)
                 }
             }
-            if (mainWords.isEmpty()) continue
+            if (normalizedWords.isEmpty()) continue
 
             lines += LyricLine(
-                startMs = mainWords.minOf { it.startMs },
-                endMs = maxOf(mainWords.maxOf { it.endMs }, lineEnd ?: 0L),
-                words = mainWords.sortedBy { it.startMs },
+                startMs = normalizedWords.minOf { it.startMs },
+                endMs = maxOf(normalizedWords.maxOf { it.endMs }, lineEnd ?: 0L),
+                words = normalizedWords.sortedBy { it.startMs },
                 translated = translated,
                 roman = roman,
                 isBackground = false,
@@ -145,6 +159,49 @@ object TtmlLyricParser {
             val text = element.textContent.orEmpty().trim()
             if (text.isNotEmpty()) into += LyricWord(start, end ?: start, text)
         }
+    }
+
+    /**
+     * 把连续空格压缩成一个。
+     *
+     * AMLL 的英文/罗马音歌词用「纯空格文本节点」分隔单词，
+     * 而缩进换行被上面过滤掉后可能留下多个连续空格；
+     * 保留一个空格既能让 `Re So So` 正确分词，也不会出现双空格。
+     */
+    private fun normalizeWordSpacing(words: List<LyricWord>): MutableList<LyricWord> {
+        val result = mutableListOf<LyricWord>()
+        for (word in words) {
+            if (word.text.all { it == ' ' }) {
+                // 纯空格节点：只有前一个词不是空格时才保留一个单空格。
+                if (result.isNotEmpty() && !result.last().text.all { it == ' ' }) {
+                    result += word.copy(text = " ")
+                }
+            } else {
+                result += word
+            }
+        }
+        // 行首行尾的空格没有意义。
+        if (result.isNotEmpty() && result.first().text.all { it == ' ' }) result.removeAt(0)
+        if (result.isNotEmpty() && result.last().text.all { it == ' ' }) result.removeAt(result.lastIndex)
+        return result
+    }
+
+    /** 单空格词与相邻词合并，避免渲染时产生多余的可点击/可遮罩分段。 */
+    private fun mergeSpaceOnlyWords(words: List<LyricWord>): MutableList<LyricWord> {
+        val result = mutableListOf<LyricWord>()
+        for (word in words) {
+            val previous = result.lastOrNull()
+            if (previous != null && (word.text == " " || previous.text == " ")) {
+                // 把空格并进前一个词，保持时间轴连续。
+                result[result.lastIndex] = previous.copy(
+                    endMs = maxOf(previous.endMs, word.endMs),
+                    text = previous.text + word.text,
+                )
+            } else {
+                result += word
+            }
+        }
+        return result
     }
 
     private fun Element.hasSpanChild(): Boolean {

@@ -205,6 +205,7 @@ object MediaStoreHelper {
             fileName.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
             fileName.endsWith(".aac", ignoreCase = true) -> "audio/aac"
             fileName.endsWith(".m4a", ignoreCase = true) -> "audio/mp4"
+            fileName.endsWith(".flac", ignoreCase = true) -> "audio/flac"
             fileName.endsWith(".wav", ignoreCase = true) -> "audio/wav"
             fileName.endsWith(".ogg", ignoreCase = true) -> "audio/ogg"
             // 视频
@@ -220,7 +221,8 @@ object MediaStoreHelper {
             fileName.endsWith(".gif", ignoreCase = true) -> "image/gif"
             fileName.endsWith(".jpg", ignoreCase = true) -> "image/jpeg"
             fileName.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
-            else -> "image/jpeg"
+            // 未知类型交给系统按内容嗅探，而不是谎报成图片。
+            else -> "application/octet-stream"
         }
     }
 }

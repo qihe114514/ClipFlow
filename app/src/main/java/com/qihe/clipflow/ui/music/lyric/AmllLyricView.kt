@@ -86,18 +86,19 @@ fun AmllLyricView(
     val listState = rememberLazyListState()
     val activeIndex = remember(lyric, positionMs) { lyric.findLineIndexAt(positionMs) }
     val density = LocalDensity.current
-    // 当前行停在视口约 22% 高度处：上方留出「刚唱过」的上下文，下方给后续歌词。
-    // 用布局高度推算，而不是写死一个与 contentPadding 无关的常量。
     var viewportHeightPx by remember { mutableIntStateOf(0) }
+    // 当前行停在视口约 22% 高度处：上方留出「刚唱过」的上下文，下方给后续歌词。
+    //
+    // LazyListState.scrollOffset 的语义是「该项再向上滚多少像素」，
+    // 所以要让该项中心落在视口 22% 处，需要传一个负偏移（把它往下推）。
     val anchorOffsetPx = with(density) {
-        (viewportHeightPx * LYRIC_ANCHOR_FRACTION).toInt()
+        -(viewportHeightPx * (LYRIC_ANCHOR_FRACTION - 0.5f)).toInt()
     }
 
     LaunchedEffect(activeIndex, anchorOffsetPx) {
-        if (activeIndex >= 0 && anchorOffsetPx > 0) {
-            runCatching {
-                listState.animateScrollToItem(index = activeIndex, scrollOffset = anchorOffsetPx)
-            }
+        if (activeIndex >= 0 && viewportHeightPx > 0) {
+            // CancellationException 是协程正常取消，不应被 runCatching 当失败处理。
+            listState.animateScrollToItem(index = activeIndex, scrollOffset = anchorOffsetPx)
         }
     }
 
