@@ -140,19 +140,14 @@ fun ClipFlowNavHost() {
         orderedBottomNavItems(bottomBarOrder)
     }
     val primaryRoutes = remember(primaryItems) { primaryItems.map { it.route } }
-    var bottomBarVisible by remember { mutableStateOf(currentRoute in primaryRoutes) }
-    LaunchedEffect(currentRoute, primaryRoutes) {
-        if (currentRoute in primaryRoutes) {
-            if (!bottomBarVisible) {
-                // Let the pop exit animation finish before the bar reappears.
-                delay(220)
-                bottomBarVisible = true
-            }
-        } else {
-            bottomBarVisible = false
-        }
-    }
-    val showBottomBar = currentRoute in primaryRoutes && bottomBarVisible
+    // 底栏显隐完全由当前路由派生，不再用「延时 220ms 再置真」的状态机。
+    //
+    // 那个状态机会造成两个可复现的 bug：
+    //  1. 预测性返回手势的预览阶段路由已经切回主页面，但延时还没跑完，
+    //     预览里主界面的底栏/顶栏是缺失的；
+    //  2. 延时被后续路由变化取消时，状态会永久停在 false，
+    //     用户必须再按一次返回键才恢复。
+    val showBottomBar = currentRoute in primaryRoutes
     val showTopBar = currentRoute != null
     val showTopBarBlur = showTopBar && currentRoute != Screen.History.route
     val pagerState = rememberPagerState(

@@ -4,8 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,11 +70,12 @@ import com.qihe.clipflow.ui.theme.NeteaseAccent
 /**
  * 音乐页。
  *
- * 未打开歌单时是「歌单卡片墙」：登录后先列账号歌单，最后跟一张加号卡片，
- * 点加号输入歌单/专辑链接或搜索关键词；打开歌单后切换到曲目列表。
- *
- * 解析完全走网易云账号体系：用自己的登录 Cookie 访问官方接口，
- * 不再依赖第三方聚合网关。
+ * 结构（自上而下）：
+ * 1. 常驻搜索框：歌名 / 歌手 / 专辑名，或任意网易云链接。链接只「查看」内容，
+ *    不会把歌单收藏到首页——收藏是加号的职责，两者意图不同。
+ * 2. 未登录时一条登录提示。
+ * 3. 歌单卡片墙：账号歌单在前、自己添加的在后，最后是液态玻璃加号按钮。
+ * 4. 长按歌单：自己添加的可多选删除，所有歌单都可加本地备注名。
  */
 @Composable
 fun MusicScreen(
@@ -88,8 +92,7 @@ fun MusicScreen(
     var showLogin by remember { mutableStateOf(false) }
 
     // 通知权限（Android 13+）同时影响下载进度通知与媒体通知。
-    // 只在下载时申请的话，从没下载过的用户永远看不到媒体通知，
-    // 锁屏/通知栏控制等于没有，所以首次播放时也要申请一次。
+    // 只在下载时申请的话，从没下载过的用户永远看不到媒体通知。
     LaunchedEffect(uiState.batch.running) {
         if (uiState.batch.running) requestNotificationPermission()
     }
@@ -97,12 +100,11 @@ fun MusicScreen(
         if (playerState.hasTrack) requestNotificationPermission()
     }
 
-    // 系统分享 / 历史记录带来的网易云链接：填进输入框并直接解析。
+    // 系统分享 / 历史记录带来的网易云链接：填进搜索框并直接解析。
     // 门控在 ViewModel 里，离开再回到本页不会重放，也不会挡住历史页的二次点击。
     LaunchedEffect(sourceUrl, sourceToken) {
         viewModel.consumeSourceUrl(sourceUrl)?.let { url ->
             viewModel.onInputChange(url)
-            viewModel.showInput(true)
             viewModel.submit()
         }
     }
@@ -118,6 +120,38 @@ fun MusicScreen(
         )
     }
 
+    if (uiState.addDialogVisible) {
+        AddPlaylistDialog(viewModel)
+    }
+
+    uiState.renamingPlaylist?.let { card ->
+        RenamePlaylistDialog(
+            card = card,
+            input = uiState.renameInput,
+            onInputChange = viewModel::onRenameInputChange,
+            onConfirm = viewModel::confirmRename,
+            onDismiss = viewModel::cancelRename,
+        )
+    }
+
+    uiState.playlistMenuTarget?.let { card ->
+        PlaylistActionMenu(
+            card = card,
+            onRename = { viewModel.startRename(card) },
+            onSelect = { viewModel.enterSelectionFromMenu(card) },
+            onSort = viewModel::enterSortMode,
+            onDismiss = viewModel::closePlaylistMenu,
+        )
+    }
+
+    if (uiState.sortMode) {
+        PlaylistSortSheet(
+            playlists = uiState.playlists,
+            onMove = viewModel::movePlaylist,
+            onDismiss = viewModel::exitSortMode,
+        )
+    }
+
     Box(Modifier.fillMaxSize()) {
         if (uiState.collection == null) {
             PlaylistHome(
@@ -130,7 +164,6 @@ fun MusicScreen(
             CollectionTracks(uiState, viewModel, playerState)
         }
 
-        // 批量下载进度
         AnimatedVisibility(
             visible = uiState.batch.running || uiState.batch.message != null,
             enter = fadeIn(tween(180)),
@@ -144,6 +177,36 @@ fun MusicScreen(
                 batch = uiState.batch,
                 onCancel = viewModel::cancelBatch,
                 onDismiss = viewModel::dismissBatchMessage,
+            )
+        }
+    }
+}
+
+/** 常驻搜索框。 */
+@Composable
+private fun SearchBar(uiState: MusicUiState, viewModel: MusicViewModel) {
+    GlassCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassTextField(
+                value = uiState.input,
+                onValueChange = viewModel::onInputChange,
+                placeholder = "搜索歌曲 / 歌手 / 专辑，或粘贴链接",
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            val hasInput = uiState.input.isNotBlank()
+            GlassIconButton(
+                icon = if (hasInput) ClipFlowIcons.Close else ClipFlowIcons.Paste,
+                contentDescription = if (hasInput) "清空" else "粘贴",
+                onClick = { if (hasInput) viewModel.clearInput() else viewModel.pasteFromClipboard() },
+                size = 44.dp,
+            )
+            Spacer(Modifier.width(8.dp))
+            GlassIconButton(
+                icon = ClipFlowIcons.Music,
+                contentDescription = "搜索",
+                onClick = viewModel::submit,
+                size = 44.dp,
             )
         }
     }
@@ -169,25 +232,20 @@ private fun PlaylistHome(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // 搜索框永远在最上方。
+        item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
+            SearchBar(uiState, viewModel)
+        }
+
         if (!uiState.isLoggedIn) {
             item(key = "login", span = { GridItemSpan(maxLineSpan) }) {
                 LoginPromptCard(onLoginClick)
             }
-        } else {
-            item(key = "account", span = { GridItemSpan(maxLineSpan) }) {
-                AccountCard(
-                    nickname = uiState.account?.nickname.orEmpty(),
-                    avatarUrl = uiState.account?.avatarUrl.orEmpty(),
-                    isVip = uiState.account?.isVip == true,
-                    onLogout = viewModel::logout,
-                    onRefresh = viewModel::refreshAccountPlaylists,
-                )
-            }
         }
 
-        if (uiState.inputVisible) {
-            item(key = "input", span = { GridItemSpan(maxLineSpan) }) {
-                AddPlaylistCard(uiState, viewModel)
+        if (uiState.playlistSelectionMode) {
+            item(key = "selection", span = { GridItemSpan(maxLineSpan) }) {
+                PlaylistSelectionBar(uiState, viewModel)
             }
         }
 
@@ -215,15 +273,13 @@ private fun PlaylistHome(
             }
         }
 
-        // 播放失败（无音源 / 版权限制）也要在列表页可见：
-        // 否则用户点了播放却没有任何反馈，只有进全屏播放器才看得到原因。
         playerError?.let { message ->
             item(key = "player_error", span = { GridItemSpan(maxLineSpan) }) {
                 MusicErrorCard("播放失败：$message")
             }
         }
 
-        // 搜索结果优先展示：搜索时不铺卡片墙，避免结果被歌单盖住。
+        // 搜索结果优先展示，避免被歌单盖住。
         if (uiState.results.isNotEmpty()) {
             item(key = "result_header", span = { GridItemSpan(maxLineSpan) }) {
                 ResultHeader(uiState, viewModel)
@@ -244,12 +300,29 @@ private fun PlaylistHome(
                 )
             }
         } else {
-            items(uiState.playlists, key = { "playlist_${it.collection.id}" }) { card ->
-                PlaylistTile(card = card, onClick = { viewModel.openCollection(card) })
+            itemsIndexed(uiState.playlists, key = { _, card -> card.key }) { _, card ->
+                PlaylistTile(
+                    card = card,
+                    selectionMode = uiState.playlistSelectionMode,
+                    selected = card.id in uiState.selectedPlaylistIds,
+                    onClick = {
+                        if (uiState.playlistSelectionMode) {
+                            viewModel.togglePlaylistSelection(card.id)
+                        } else {
+                            viewModel.openPlaylist(card)
+                        }
+                    },
+                    onLongPress = {
+                        if (!uiState.playlistSelectionMode) {
+                            viewModel.openPlaylistMenu(card)
+                        }
+                    },
+                    onRename = { viewModel.startRename(card) },
+                )
             }
             // 加号永远排在最后。
             item(key = "add") {
-                AddTile(onClick = { viewModel.showInput(!uiState.inputVisible) })
+                AddTile(onClick = { viewModel.showAddDialog(true) })
             }
         }
     }
@@ -283,99 +356,60 @@ private fun LoginPromptCard(onLoginClick: () -> Unit) {
     }
 }
 
+/** 多选态操作条：全选 / 删除 / 退出。账号歌单不参与删除。 */
 @Composable
-private fun AccountCard(
-    nickname: String,
-    avatarUrl: String,
-    isVip: Boolean,
-    onLogout: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+private fun PlaylistSelectionBar(uiState: MusicUiState, viewModel: MusicViewModel) {
+    GlassCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = avatarUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            Text(
+                text = "已选 ${uiState.selectedPlaylistIds.size} 个",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = nickname.ifBlank { "网易云用户" },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (isVip) "黑胶会员" else "已登录",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            GlassIconButton(
-                icon = ClipFlowIcons.Refresh,
-                contentDescription = "刷新歌单",
-                onClick = onRefresh,
-                size = 36.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-            GlassIconButton(
-                icon = ClipFlowIcons.Logout,
-                contentDescription = "退出登录",
-                onClick = onLogout,
-                size = 36.dp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddPlaylistCard(uiState: MusicUiState, viewModel: MusicViewModel) {
-    GlassCard {
-        Column {
-            GlassTextField(
-                value = uiState.input,
-                onValueChange = viewModel::onInputChange,
-                placeholder = "粘贴歌单 / 专辑 / 歌曲链接，或输入歌名",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            LiquidButton(
+                onClick = viewModel::selectAllPlaylists,
+                height = 32.dp,
+                contentPadding = PaddingValues(horizontal = 10.dp),
             ) {
-                val hasInput = uiState.input.isNotBlank()
-                GlassIconButton(
-                    icon = if (hasInput) ClipFlowIcons.Close else ClipFlowIcons.Paste,
-                    contentDescription = if (hasInput) "清空" else "粘贴",
-                    onClick = {
-                        if (hasInput) viewModel.clearInput() else viewModel.pasteFromClipboard()
-                    },
-                    size = 44.dp,
-                )
-                GlassButton(
-                    text = if (uiState.searching) "解析中..." else "解析",
-                    onClick = {
-                        viewModel.submit()
-                        viewModel.showInput(false)
-                    },
-                    enabled = !uiState.searching,
-                    containerColor = NeteaseAccent,
-                    modifier = Modifier.weight(1f),
-                )
+                Text("全选", style = MaterialTheme.typography.labelSmall)
             }
+            Spacer(Modifier.width(6.dp))
+            LiquidButton(
+                onClick = viewModel::deleteSelectedPlaylists,
+                enabled = uiState.deletableSelected.isNotEmpty(),
+                height = 32.dp,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+                Text("删除", style = MaterialTheme.typography.labelSmall)
+            }
+            Spacer(Modifier.width(6.dp))
+            GlassIconButton(
+                icon = ClipFlowIcons.Close,
+                contentDescription = "退出多选",
+                onClick = viewModel::togglePlaylistSelectionMode,
+                size = 32.dp,
+            )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistTile(card: PlaylistCard, onClick: () -> Unit) {
-    Column(modifier = Modifier.clickable(onClick = onClick)) {
+private fun PlaylistTile(
+    card: PlaylistCard,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    onRename: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongPress,
+        ),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -384,26 +418,77 @@ private fun PlaylistTile(card: PlaylistCard, onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             AsyncImage(
-                model = card.collection.coverUrl,
+                model = card.coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (selected) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(NeteaseAccent.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ClipFlowIcons.Check,
+                        contentDescription = "已选",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+            // 账号歌单角标：提示它来自账号同步，不能删除。
+            if (card.fromAccount) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedRectangle(8.dp, RoundedCornerStyle.Continuous))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "账号",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = card.collection.name,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = card.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onRename),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ClipFlowIcons.FileText,
+                        contentDescription = "备注名",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
         Text(
             text = buildString {
-                if (card.collection.trackCount > 0) append("${card.collection.trackCount} 首")
-                if (card.collection.creator.isNotBlank()) {
+                if (card.trackCount > 0) append("${card.trackCount} 首")
+                if (card.creator.isNotBlank()) {
                     if (isNotEmpty()) append(" · ")
-                    append(card.collection.creator)
+                    append(card.creator)
                 }
             },
             style = MaterialTheme.typography.labelSmall,
@@ -414,6 +499,7 @@ private fun PlaylistTile(card: PlaylistCard, onClick: () -> Unit) {
     }
 }
 
+/** 加号：液态玻璃按钮。 */
 @Composable
 private fun AddTile(onClick: () -> Unit) {
     Box(
@@ -421,16 +507,22 @@ private fun AddTile(onClick: () -> Unit) {
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedRectangle(16.dp, RoundedCornerStyle.Continuous))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .clickable(onClick = onClick),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = ClipFlowIcons.Plus,
-            contentDescription = "添加歌单",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(36.dp),
-        )
+        LiquidButton(
+            onClick = onClick,
+            modifier = Modifier.size(64.dp),
+            surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Icon(
+                imageVector = ClipFlowIcons.Plus,
+                contentDescription = "添加歌单",
+                tint = NeteaseAccent,
+                modifier = Modifier.size(30.dp),
+            )
+        }
     }
 }
 
@@ -452,6 +544,8 @@ private fun CollectionTracks(
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "search") { SearchBar(uiState, viewModel) }
+
         item(key = "header") {
             CollectionHeader(
                 collection = collection,
@@ -462,9 +556,7 @@ private fun CollectionTracks(
         }
 
         uiState.error?.let { message ->
-            item(key = "error") {
-                MusicErrorCard(message, onRetry = { viewModel.openCollection(PlaylistCard(collection, false)) })
-            }
+            item(key = "error") { MusicErrorCard(message) }
         }
 
         if (uiState.searching) {

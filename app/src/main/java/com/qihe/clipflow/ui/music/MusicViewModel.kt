@@ -3,6 +3,7 @@ package com.qihe.clipflow.ui.music
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qihe.clipflow.data.local.AppDatabase
 import com.qihe.clipflow.data.local.HistoryEntity
 import com.qihe.clipflow.data.music.MusicCollection
 import com.qihe.clipflow.data.music.MusicLink
@@ -15,11 +16,14 @@ import com.qihe.clipflow.data.music.NeteaseLoginClient
 import com.qihe.clipflow.data.music.NeteaseQrCode
 import com.qihe.clipflow.data.music.NeteaseQrStatus
 import com.qihe.clipflow.data.music.NeteaseSessionStore
+import com.qihe.clipflow.data.music.SavedPlaylist
 import com.qihe.clipflow.data.music.download.MusicDownloadProgress
 import com.qihe.clipflow.data.music.download.MusicDownloader
 import com.qihe.clipflow.data.music.player.MusicPlayer
 import com.qihe.clipflow.data.music.player.MusicPlayerHolder
 import com.qihe.clipflow.data.music.player.PlayerUiState
+import com.qihe.clipflow.data.preferences.AppPreferences
+import com.qihe.clipflow.data.repository.HistoryRepository
 import com.qihe.clipflow.util.DownloadForegroundService
 import com.qihe.clipflow.util.DownloadNotifier
 import com.qihe.clipflow.util.DownloadSessionTracker
@@ -46,33 +50,65 @@ data class MusicBatchProgress(
         get() = if (total <= 0) 0f else ((finished + currentFraction) / total).coerceIn(0f, 1f)
 }
 
-/** 首页歌单卡片。 */
+/**
+ * 音乐页的歌单卡片。
+ *
+ * 账号歌单只能加本地备注，不能删除或改名——那会与下次同步冲突；
+ * 自己添加的歌单可以删除、改名、排序。
+ */
 data class PlaylistCard(
-    val collection: MusicCollection,
+    val id: Long,
+    /** 展示名：有本地备注时用备注，否则用原始名。 */
+    val name: String,
+    val originalName: String,
+    val coverUrl: String = "",
+    val creator: String = "",
+    val trackCount: Int = 0,
     val fromAccount: Boolean,
-)
+    val alias: String? = null,
+) {
+    val key: String get() = "playlist_$id"
+}
 
 data class MusicUiState(
+    /** 常驻搜索框的内容：歌名 / 歌手 / 专辑名，或任何网易云链接。 */
     val input: String = "",
     val searching: Boolean = false,
     val results: List<MusicTrack> = emptyList(),
+    /** 正在查看的歌单 / 专辑 / 搜索结果详情。 */
     val collection: MusicCollection? = null,
     val error: String? = null,
     val selectedIds: Set<Long> = emptySet(),
     val batch: MusicBatchProgress = MusicBatchProgress(),
     /** 已成功下载过的歌曲 id，用于列表上打勾。 */
     val downloadedIds: Set<Long> = emptySet(),
-    /** 账号歌单 + 手动添加的歌单。 */
+    /** 账号歌单 + 自己添加的歌单，已按用户排序合并。 */
     val playlists: List<PlaylistCard> = emptyList(),
     val playlistsLoading: Boolean = false,
     val account: NeteaseAccount? = null,
-    /** 账号歌单加载失败原因（不影响手动添加的歌单）。 */
+    /** 账号歌单加载失败原因（不影响自己添加的歌单）。 */
     val playlistError: String? = null,
-    /** 是否展开添加歌单的输入面板。 */
-    val inputVisible: Boolean = false,
+
+    // ===== 添加歌单弹窗（只接受歌单 / 专辑链接） =====
+    val addDialogVisible: Boolean = false,
+    val addUrl: String = "",
+    val addError: String? = null,
+    val adding: Boolean = false,
+
+    // ===== 歌单多选 / 改名 / 排序 =====
+    val playlistSelectionMode: Boolean = false,
+    val selectedPlaylistIds: Set<Long> = emptySet(),
+    val renamingPlaylist: PlaylistCard? = null,
+    val renameInput: String = "",
+    /** 长按歌单后弹出的操作菜单目标。 */
+    val playlistMenuTarget: PlaylistCard? = null,
+    val sortMode: Boolean = false,
 ) {
     val hasSelection: Boolean get() = selectedIds.isNotEmpty()
     val isLoggedIn: Boolean get() = account != null
+    /** 多选态下只有自己添加的歌单可删。 */
+    val deletableSelected: Set<Long>
+        get() = playlists.filter { !it.fromAccount && it.id in selectedPlaylistIds }.map { it.id }.toSet()
 }
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
@@ -80,9 +116,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = MusicRepository()
     private val loginClient = NeteaseLoginClient()
     private val downloader = MusicDownloader(application)
-    private val historyRepository = com.qihe.clipflow.data.repository.HistoryRepository(
-        com.qihe.clipflow.data.local.AppDatabase.getInstance(application).historyDao()
-    )
+    private val preferences = AppPreferences(application)
+    private val historyRepository = HistoryRepository(AppDatabase.getInstance(application).historyDao())
     private val player: MusicPlayer = MusicPlayerHolder.get(application)
 
     val playerState: StateFlow<PlayerUiState> = player.state
@@ -103,12 +138,37 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      */
     private val sourceUrlGate = com.qihe.clipflow.ui.parser.OneShotSourceUrl()
 
-    /** 手动添加的歌单/专辑（不随账号刷新丢失）。 */
-    private val manualCollections = linkedMapOf<Long, MusicCollection>()
+    /** 自己添加的歌单（持久化）。 */
+    private var savedPlaylists: List<SavedPlaylist> = emptyList()
+    /** 歌单本地备注名：id -> 备注。 */
+    private var playlistAliases: Map<String, String> = emptyMap()
+    /** 用户拖拽出的排序：歌单 id 顺序。 */
+    private var playlistOrder: List<Long> = emptyList()
+    /** 账号同步来的歌单。 */
     private var accountCollections: List<MusicCollection> = emptyList()
 
     init {
+        // 恢复本地歌单数据；账号歌单等登录态确定后再拉。
+        viewModelScope.launch {
+            preferences.musicPlaylists.collect { saved ->
+                savedPlaylists = saved
+                publishPlaylists()
+            }
+        }
+        viewModelScope.launch {
+            preferences.musicPlaylistAliases.collect { aliases ->
+                playlistAliases = aliases
+                publishPlaylists()
+            }
+        }
+        viewModelScope.launch {
+            preferences.musicPlaylistOrder.collect { order ->
+                playlistOrder = order
+                publishPlaylists()
+            }
+        }
         if (_ui.value.account != null) refreshAccountPlaylists()
+
         // 顶栏与音乐页是两个 Compose 作用域，登录态必须收敛到同一份存储：
         // 存储一变，这里就同步账号与歌单，避免「顶栏登录了页面还显示未登录」。
         viewModelScope.launch {
@@ -126,12 +186,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ==================== 历史 ====================
+
     /**
      * 音乐解析历史与视频历史共用 history 表，用 platform = "music" 区分，
      * 历史页据此分成两个分栏。
-     *
-     * 记录的是「用户解析过的内容」（歌单 / 专辑 / 单曲），不是播放流水：
-     * 这样历史页里每一条都能点回去重新打开同一个歌单。
      */
     private fun saveMusicHistory(
         url: String,
@@ -190,14 +249,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         sourceUrlGate.reset()
     }
 
-    // ==================== 输入 ====================
+    // ==================== 常驻搜索框 ====================
 
     fun onInputChange(value: String) {
         _ui.update { it.copy(input = value, error = null) }
-    }
-
-    fun showInput(visible: Boolean) {
-        _ui.update { it.copy(inputVisible = visible, error = null) }
     }
 
     fun clearInput() {
@@ -225,18 +280,21 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 输入可能是歌曲/歌单/专辑链接，也可能是搜索关键词。
-     * 链接按类型直接取数据，纯文本按关键词搜索。
+     * 搜索框提交。
+     *
+     * - 链接（单曲 / 歌单 / 专辑）→ 只「查看」内容，不会加进我的歌单列表；
+     *   要收藏请走加号弹窗，两者的意图不同，混在一起会让人误以为搜一下就收藏了。
+     * - 纯文本 → 按关键词搜索歌曲。
      */
     fun submit() {
         val input = _ui.value.input.trim()
         if (input.isEmpty()) return
         when (val link = MusicLinkParser.parse(input)) {
             is MusicLink.Song -> loadSongById(link.id)
-            is MusicLink.Playlist -> loadPlaylist(link.id)
-            is MusicLink.Album -> loadAlbum(link.id)
+            is MusicLink.Playlist -> viewCollection(link.id, isAlbum = false)
+            is MusicLink.Album -> viewCollection(link.id, isAlbum = true)
             null -> {
-                if (MusicLinkParser.isShortLink(input)) resolveShortLinkAndLoad(input)
+                if (MusicLinkParser.isShortLink(input)) resolveShortLinkAndView(input)
                 else search(input)
             }
         }
@@ -290,53 +348,28 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun loadPlaylist(playlistId: Long) {
+    /** 只查看，不加入歌单列表。 */
+    private fun viewCollection(collectionId: Long, isAlbum: Boolean) {
         searchJob?.cancel()
         _ui.update {
             it.copy(searching = true, error = null, selectedIds = emptySet(), results = emptyList(), collection = null)
         }
         searchJob = viewModelScope.launch {
-            repository.playlist(playlistId).fold(
+            val result = if (isAlbum) repository.album(collectionId) else repository.playlist(collectionId)
+            result.fold(
                 onSuccess = { collection ->
-                    rememberManualCollection(collection)
                     saveCollectionHistory(collection)
                     _ui.update {
                         it.copy(
                             searching = false,
                             collection = collection,
                             results = collection.tracks,
-                            error = if (collection.tracks.isEmpty()) "这个歌单没有可播放的歌曲" else null,
+                            error = if (collection.tracks.isEmpty()) "这里没有可播放的歌曲" else null,
                         )
                     }
                 },
                 onFailure = { error ->
-                    _ui.update { it.copy(searching = false, error = error.message ?: "加载歌单失败") }
-                }
-            )
-        }
-    }
-
-    private fun loadAlbum(albumId: Long) {
-        searchJob?.cancel()
-        _ui.update {
-            it.copy(searching = true, error = null, selectedIds = emptySet(), results = emptyList(), collection = null)
-        }
-        searchJob = viewModelScope.launch {
-            repository.album(albumId).fold(
-                onSuccess = { collection ->
-                    rememberManualCollection(collection)
-                    saveCollectionHistory(collection)
-                    _ui.update {
-                        it.copy(
-                            searching = false,
-                            collection = collection,
-                            results = collection.tracks,
-                            error = if (collection.tracks.isEmpty()) "这个专辑没有可播放的歌曲" else null,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _ui.update { it.copy(searching = false, error = error.message ?: "加载专辑失败") }
+                    _ui.update { it.copy(searching = false, error = error.message ?: "加载失败") }
                 }
             )
         }
@@ -345,10 +378,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * 163cn.tv 分享短链：跟随重定向后再按真实链接处理。
      *
-     * 不能复用 loadXxx 系列入口——它们第一步就 cancel(searchJob)，
+     * 不能复用 viewCollection —— 它第一步就 cancel(searchJob)，
      * 会把正在执行的自己取消掉。
      */
-    private fun resolveShortLinkAndLoad(input: String) {
+    private fun resolveShortLinkAndView(input: String) {
         searchJob?.cancel()
         _ui.update {
             it.copy(searching = true, error = null, selectedIds = emptySet(), results = emptyList(), collection = null)
@@ -368,10 +401,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             loaded.fold(
                 onSuccess = { (tracks, collection) ->
-                    collection?.let {
-                        rememberManualCollection(it)
-                        saveCollectionHistory(it)
-                    }
+                    collection?.let { saveCollectionHistory(it) }
                     _ui.update {
                         it.copy(
                             searching = false,
@@ -388,8 +418,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 打开首页卡片里的歌单（卡片只有元数据，曲目要现拉）。 */
-    fun openCollection(card: PlaylistCard) {
+    /** 打开歌单卡片。 */
+    fun openPlaylist(card: PlaylistCard) {
         searchJob?.cancel()
         _ui.update {
             it.copy(
@@ -397,12 +427,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 error = null,
                 selectedIds = emptySet(),
                 results = emptyList(),
-                collection = card.collection,
-                inputVisible = false,
+                collection = MusicCollection(
+                    id = card.id,
+                    name = card.name,
+                    coverUrl = card.coverUrl,
+                    creator = card.creator,
+                    trackCount = card.trackCount,
+                ),
             )
         }
         searchJob = viewModelScope.launch {
-            repository.playlist(card.collection.id).fold(
+            repository.playlist(card.id).fold(
                 onSuccess = { loaded ->
                     saveCollectionHistory(loaded)
                     _ui.update {
@@ -425,26 +460,260 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { it.copy(collection = null, results = emptyList(), selectedIds = emptySet(), error = null) }
     }
 
-    // ==================== 歌单列表 ====================
+    // ==================== 添加歌单（加号弹窗） ====================
 
-    private fun rememberManualCollection(collection: MusicCollection) {
-        // 账号歌单由 refreshAccountPlaylists 统一管理，这里只记用户手动添加的。
-        if (accountCollections.any { it.id == collection.id }) return
-        manualCollections[collection.id] = collection.copy(tracks = emptyList())
+    fun showAddDialog(visible: Boolean) {
+        _ui.update { it.copy(addDialogVisible = visible, addError = null, addUrl = if (visible) it.addUrl else "") }
+    }
+
+    fun onAddUrlChange(value: String) {
+        _ui.update { it.copy(addUrl = value, addError = null) }
+    }
+
+    fun pasteAddUrl() {
+        val clipboard = getApplication<Application>()
+            .getSystemService(Application.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val text = runCatching {
+            clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        }.getOrDefault("")
+        if (text.isNotBlank()) onAddUrlChange(text)
+    }
+
+    /**
+     * 加号弹窗提交：只接受歌单 / 专辑链接，解析成功后加入「我的歌单」。
+     *
+     * 这里刻意不支持关键词搜索——搜索是常驻搜索框的职责，
+     * 加号只负责「把一个已有的歌单收藏到首页」。
+     */
+    fun addPlaylistByUrl() {
+        val input = _ui.value.addUrl.trim()
+        if (input.isEmpty()) {
+            _ui.update { it.copy(addError = "请粘贴歌单或专辑链接") }
+            return
+        }
+        if (_ui.value.adding) return
+        _ui.update { it.copy(adding = true, addError = null) }
+        viewModelScope.launch {
+            val raw = if (MusicLinkParser.isShortLink(input)) {
+                withContext(Dispatchers.IO) {
+                    MusicLinkParser.shortLinkUrl(input)?.let { MusicLinkParser.resolveShortLink(it) } ?: input
+                }
+            } else {
+                input
+            }
+            val link = MusicLinkParser.parse(raw)
+            val loaded = when (link) {
+                is MusicLink.Playlist -> repository.playlist(link.id)
+                is MusicLink.Album -> repository.album(link.id)
+                is MusicLink.Song -> Result.failure(IllegalArgumentException("这里是添加歌单 / 专辑，单曲请用搜索框"))
+                null -> Result.failure(IllegalArgumentException("无法识别这条链接，请确认是歌单或专辑分享链接"))
+            }
+            loaded.fold(
+                onSuccess = { collection ->
+                    addSavedPlaylist(collection)
+                    _ui.update {
+                        it.copy(adding = false, addDialogVisible = false, addUrl = "", addError = null)
+                    }
+                },
+                onFailure = { error ->
+                    _ui.update {
+                        it.copy(adding = false, addError = error.message ?: "添加失败")
+                    }
+                }
+            )
+        }
+    }
+
+    private suspend fun addSavedPlaylist(collection: MusicCollection) {
+        val existing = savedPlaylists.firstOrNull { it.id == collection.id }
+        val updated = if (existing != null) {
+            // 已存在时只刷新元数据，保留用户原来的位置。
+            savedPlaylists.map {
+                if (it.id == collection.id) {
+                    it.copy(
+                        name = collection.name,
+                        coverUrl = collection.coverUrl,
+                        creator = collection.creator,
+                        trackCount = collection.trackCount,
+                    )
+                } else it
+            }
+        } else {
+            savedPlaylists + SavedPlaylist(
+                id = collection.id,
+                name = collection.name,
+                coverUrl = collection.coverUrl,
+                creator = collection.creator,
+                trackCount = collection.trackCount,
+                shareUrl = collection.shareUrl,
+            )
+        }
+        savedPlaylists = updated
+        preferences.setMusicPlaylists(updated)
+        publishPlaylists()
+    }
+
+    // ==================== 歌单多选 / 改名 / 排序 ====================
+
+    /** 长按歌单打开操作菜单。 */
+    fun openPlaylistMenu(card: PlaylistCard) {
+        _ui.update { it.copy(playlistMenuTarget = card) }
+    }
+
+    fun closePlaylistMenu() {
+        _ui.update { it.copy(playlistMenuTarget = null) }
+    }
+
+    /** 从菜单进入多选态，并预选当前歌单（账号歌单不可选，故忽略）。 */
+    fun enterSelectionFromMenu(card: PlaylistCard) {
+        _ui.update {
+            it.copy(
+                playlistMenuTarget = null,
+                playlistSelectionMode = true,
+                selectedPlaylistIds = if (card.fromAccount) emptySet() else setOf(card.id),
+            )
+        }
+    }
+
+    fun enterSortMode() {
+        _ui.update { it.copy(playlistMenuTarget = null, sortMode = true, playlistSelectionMode = false) }
+    }
+
+    fun exitSortMode() {
+        _ui.update { it.copy(sortMode = false) }
+    }
+
+    fun togglePlaylistSelectionMode() {
+        _ui.update {
+            it.copy(
+                playlistSelectionMode = !it.playlistSelectionMode,
+                selectedPlaylistIds = emptySet(),
+            )
+        }
+    }
+
+    fun togglePlaylistSelection(id: Long) {
+        val card = _ui.value.playlists.firstOrNull { it.id == id } ?: return
+        // 账号歌单不可删除，因此也不参与多选删除。
+        if (card.fromAccount) return
+        _ui.update {
+            val next = if (id in it.selectedPlaylistIds) {
+                it.selectedPlaylistIds - id
+            } else {
+                it.selectedPlaylistIds + id
+            }
+            it.copy(selectedPlaylistIds = next)
+        }
+    }
+
+    fun selectAllPlaylists() {
+        _ui.update { state ->
+            val all = state.playlists.filterNot { it.fromAccount }.map { it.id }.toSet()
+            state.copy(selectedPlaylistIds = if (state.selectedPlaylistIds == all) emptySet() else all)
+        }
+    }
+
+    /** 删除自己添加的歌单；账号歌单即便被选中也跳过。 */
+    fun deleteSelectedPlaylists() {
+        val deletable = _ui.value.deletableSelected
+        if (deletable.isEmpty()) return
+        val updated = savedPlaylists.filterNot { it.id in deletable }
+        savedPlaylists = updated
+        viewModelScope.launch {
+            preferences.setMusicPlaylists(updated)
+            // 备注与排序里的残留项一并清掉，避免 id 被复用后串到别的歌单上。
+            val cleanedAliases = playlistAliases.filterKeys { it.toLongOrNull() !in deletable }
+            if (cleanedAliases.size != playlistAliases.size) {
+                playlistAliases = cleanedAliases
+                preferences.setMusicPlaylistAliases(cleanedAliases)
+            }
+        }
+        _ui.update { it.copy(selectedPlaylistIds = emptySet(), playlistSelectionMode = false) }
+        publishPlaylists()
+    }
+
+    fun startRename(card: PlaylistCard) {
+        _ui.update { it.copy(renamingPlaylist = card, renameInput = card.alias.orEmpty(), playlistMenuTarget = null) }
+    }
+
+    fun onRenameInputChange(value: String) {
+        _ui.update { it.copy(renameInput = value) }
+    }
+
+    fun cancelRename() {
+        _ui.update { it.copy(renamingPlaylist = null, renameInput = "") }
+    }
+
+    /**
+     * 保存备注名。
+     *
+     * 只写本地映射，不会调用任何改歌单名的接口——账号歌单属于服务端数据，
+     * 本地备注只是「我这边看起来叫什么」。
+     */
+    fun confirmRename() {
+        val card = _ui.value.renamingPlaylist ?: return
+        val value = _ui.value.renameInput.trim()
+        val updated = playlistAliases.toMutableMap()
+        if (value.isEmpty() || value == card.originalName) {
+            updated.remove(card.id.toString())
+        } else {
+            updated[card.id.toString()] = value
+        }
+        playlistAliases = updated
+        viewModelScope.launch { preferences.setMusicPlaylistAliases(updated) }
+        _ui.update { it.copy(renamingPlaylist = null, renameInput = "") }
+        publishPlaylists()
+    }
+
+    /** 拖动排序后写回顺序；只记 id，账号歌单也能调位置。 */
+    fun movePlaylist(fromIndex: Int, toIndex: Int) {
+        val current = _ui.value.playlists
+        if (fromIndex !in current.indices || toIndex !in current.indices) return
+        val reordered = current.toMutableList().apply {
+            add(toIndex, removeAt(fromIndex))
+        }
+        playlistOrder = reordered.map { it.id }
+        viewModelScope.launch { preferences.setMusicPlaylistOrder(playlistOrder) }
         publishPlaylists()
     }
 
     private fun publishPlaylists() {
         _ui.update { state ->
-            // 账号歌单优先。手动添加的同一歌单必须过滤掉：
-            // 退出登录后手动加过自己的歌单、再登录时它会同时出现在两个来源里，
-            // 而卡片 key 是 playlist_<id>，重复 key 会让 LazyGrid 直接抛异常崩溃。
-            val accountIds = accountCollections.mapTo(HashSet()) { it.id }
-            val manual = manualCollections.values.filterNot { it.id in accountIds }
-            state.copy(
-                playlists = accountCollections.map { PlaylistCard(it, fromAccount = true) } +
-                    manual.map { PlaylistCard(it, fromAccount = false) },
-            )
+            val alias = playlistAliases
+            val accountCards = accountCollections.map { collection ->
+                PlaylistCard(
+                    id = collection.id,
+                    name = alias[collection.id.toString()] ?: collection.name,
+                    originalName = collection.name,
+                    coverUrl = collection.coverUrl,
+                    creator = collection.creator,
+                    trackCount = collection.trackCount,
+                    fromAccount = true,
+                    alias = alias[collection.id.toString()],
+                )
+            }
+            // 账号歌单优先展示；自己添加的同一歌单不再重复出现，
+            // 否则卡片 key（playlist_<id>）重复会让 LazyGrid 直接崩溃。
+            val accountIds = accountCards.mapTo(HashSet()) { it.id }
+            val savedCards = savedPlaylists
+                .filterNot { it.id in accountIds }
+                .map { saved ->
+                    PlaylistCard(
+                        id = saved.id,
+                        name = alias[saved.id.toString()] ?: saved.name,
+                        originalName = saved.name,
+                        coverUrl = saved.coverUrl,
+                        creator = saved.creator,
+                        trackCount = saved.trackCount,
+                        fromAccount = false,
+                        alias = alias[saved.id.toString()],
+                    )
+                }
+            val combined = accountCards + savedCards
+            // 应用用户拖拽出的顺序；新出现的歌单排在末尾。
+            val orderIndex = playlistOrder.withIndex().associate { (index, id) -> id to index }
+            val ordered = combined.sortedBy { orderIndex[it.id] ?: Int.MAX_VALUE }
+            state.copy(playlists = ordered)
         }
     }
 
@@ -552,7 +821,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         player.play(track, queue)
     }
 
-
     fun playCollection(collection: MusicCollection) {
         player.playQueue(collection.tracks)
     }
@@ -652,19 +920,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         // 完成通知用「本首歌」的 key，避免被 finally 里的 session 清理连带撤掉。
                         DownloadNotifier.complete(
                             getApplication(),
-                            "music_done_${track.id}_${finished}",
+                            "music_done_${track.id}_$finished",
                             "已下载《${track.name}》",
                             savedTo = "已保存到 Music/ClipFlow",
                         )
                         _ui.update { it.copy(downloadedIds = it.downloadedIds + track.id) }
+                        // 音频落盘成功但标签不全时也要告诉用户，否则「下载了但没封面」无从得知。
+                        lastWarning?.let { warnings += "《${track.name}》$it" }
                     } else {
                         failed++
                         val reason = lastError ?: result.exceptionOrNull()?.message
                         if (!reason.isNullOrBlank()) failures += "《${track.name}》$reason"
-                    }
-                    // 音频落盘成功但标签不全时也要告诉用户，否则「下载了但没封面」无从得知。
-                    lastWarning?.let { warning ->
-                        if (result.isSuccess) warnings += "《${track.name}》$warning"
                     }
                     _ui.update {
                         it.copy(batch = it.batch.copy(finished = finished, failed = failed, currentFraction = 0f))

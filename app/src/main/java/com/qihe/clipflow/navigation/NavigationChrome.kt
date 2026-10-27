@@ -103,15 +103,17 @@ fun ClipFlowTopBar(
             }
         },
         actions = {
-            // 账号入口按页面切换：音乐解析页要的是网易云账号，
-            // 其余页面保留常驻的 B 站登录入口（用户明确要求它「一直保留」）。
-            if (currentRoute == Screen.Music.route) {
-                NeteaseAccountAction()
-            } else {
-                BilibiliAccountAction()
-            }
-            Spacer(Modifier.width(8.dp))
+            // 账号入口按页面切换：音乐解析页要的是网易云账号，其余主页面保留
+            // 常驻的 B 站登录入口（用户要求它「一直保留」）。
+            // 二级页面（设置 / 历史 / 关于等）不显示账号入口：那里没有解析场景，
+            // 多一个登录按钮只会干扰「当前在什么页面」的判断。
             if (!isDetailPage) {
+                if (currentRoute == Screen.Music.route) {
+                    NeteaseAccountAction()
+                } else {
+                    BilibiliAccountAction()
+                }
+                Spacer(Modifier.width(8.dp))
                 GlassIconButton(
                     icon = ClipFlowIcons.History,
                     contentDescription = "历史",

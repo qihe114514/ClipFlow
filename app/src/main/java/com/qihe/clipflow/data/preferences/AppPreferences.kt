@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.qihe.clipflow.data.music.encodePlaylistAliases
+import com.qihe.clipflow.data.music.encodePlaylistOrder
+import com.qihe.clipflow.data.music.encodeSavedPlaylists
+import com.qihe.clipflow.data.music.parsePlaylistAliases
+import com.qihe.clipflow.data.music.parsePlaylistOrder
+import com.qihe.clipflow.data.music.parseSavedPlaylists
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -82,6 +88,15 @@ class AppPreferences(private val context: Context) {
 
         // 歌词渲染方式: auto / amll / plain
         val KEY_LYRIC_RENDER_MODE = stringPreferencesKey("lyric_render_mode")
+
+        // 音乐页手动添加的歌单（JSON 数组）
+        val KEY_MUSIC_PLAYLISTS = stringPreferencesKey("music_playlists")
+
+        // 歌单本地备注名（JSON 对象：playlistId -> 备注名）
+        val KEY_MUSIC_PLAYLIST_ALIASES = stringPreferencesKey("music_playlist_aliases")
+
+        // 歌单显示顺序（JSON 数组：playlistId 列表）
+        val KEY_MUSIC_PLAYLIST_ORDER = stringPreferencesKey("music_playlist_order")
     }
 
     val videoSavePath: Flow<String> = context.dataStore.data.map { prefs ->
@@ -264,6 +279,45 @@ class AppPreferences(private val context: Context) {
     suspend fun setTutorialShown(shown: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_TUTORIAL_SHOWN] = shown
+        }
+    }
+
+    /**
+     * 手动添加的歌单列表。
+     *
+     * 只存 id 与展示用的元数据，曲目在打开时现拉——把整张歌单的曲目写进
+     * DataStore 会让配置体积膨胀到 MB 级，每次读设置都要反序列化。
+     */
+    val musicPlaylists: Flow<List<com.qihe.clipflow.data.music.SavedPlaylist>> =
+        context.dataStore.data.map { prefs ->
+            parseSavedPlaylists(prefs[KEY_MUSIC_PLAYLISTS])
+        }
+
+    /** 歌单的本地备注名；不改动账号上的原始名称。 */
+    val musicPlaylistAliases: Flow<Map<String, String>> = context.dataStore.data.map { prefs ->
+        parsePlaylistAliases(prefs[KEY_MUSIC_PLAYLIST_ALIASES])
+    }
+
+    suspend fun setMusicPlaylists(playlists: List<com.qihe.clipflow.data.music.SavedPlaylist>) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_MUSIC_PLAYLISTS] = encodeSavedPlaylists(playlists)
+        }
+    }
+
+    suspend fun setMusicPlaylistAliases(aliases: Map<String, String>) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_MUSIC_PLAYLIST_ALIASES] = encodePlaylistAliases(aliases)
+        }
+    }
+
+    /** 歌单显示顺序；空列表表示用默认顺序（账号在前、自己添加的在后）。 */
+    val musicPlaylistOrder: Flow<List<Long>> = context.dataStore.data.map { prefs ->
+        parsePlaylistOrder(prefs[KEY_MUSIC_PLAYLIST_ORDER])
+    }
+
+    suspend fun setMusicPlaylistOrder(order: List<Long>) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_MUSIC_PLAYLIST_ORDER] = encodePlaylistOrder(order)
         }
     }
 }
