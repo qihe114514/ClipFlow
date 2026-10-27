@@ -33,15 +33,17 @@ private val savedPlaylistGson = Gson()
 /**
  * 反序列化手动歌单列表。
  *
- * 任何损坏数据都退回空列表，不影响页面打开；同时过滤掉缺少 id 或名字的条目——
- * Gson 用 Unsafe 构造对象，JSON 里缺字段时字符串字段会是 null，
- * 直接塞进非空属性会在 UI 层抛 NPE。
+ * 任何损坏数据都退回空列表，不影响页面打开；同时过滤掉缺少 id 或名字的条目，
+ * 避免把无效数据带进 UI。
  */
 internal fun parseSavedPlaylists(raw: String?): List<SavedPlaylist> {
     if (raw.isNullOrBlank()) return emptyList()
     return runCatching {
         savedPlaylistGson.fromJson(raw, Array<SavedPlaylist>::class.java)
-            ?.filter { it != null && it.id > 0 && it.name.isNotBlank() }
+            // name 必须用 isNullOrBlank：JSON 里写 `"name": null` 时 Gson 会
+            // 把 null 反射进这个非空属性，直接调 isNotBlank() 会抛 NPE，
+            // 被外层 runCatching 吞掉后整份歌单都会退回空列表。
+            ?.filter { it != null && it.id > 0 && !it.name.isNullOrBlank() }
             ?.toList()
             .orEmpty()
     }.getOrDefault(emptyList())

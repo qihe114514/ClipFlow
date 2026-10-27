@@ -1,5 +1,6 @@
 package com.qihe.clipflow.data.music
 
+import com.google.gson.annotations.SerializedName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,8 +70,51 @@ class SavedPlaylistTest {
 
     /**
      * 字段名必须写死：release 开 R8 后若字段被改名，旧 JSON 的 key 就对不上，
-     * 用户的歌单会被静默清空。这里用一份手写的、固定 key 的 JSON 反向校验。
+     * 用户的歌单会被静默清空。
+     *
+     * 只解析手写 JSON 是不够的——属性名与 JSON key 同名时，即使删掉
+     * @SerializedName 也照样解析成功。这里直接断言注解存在，才能挡住
+     * 「注解被误删」这条真实的事故路径。
      */
+    @Test
+    fun everyPersistedFieldDeclaresSerializedName() {
+        val expected = mapOf(
+            "id" to "id",
+            "name" to "name",
+            "coverUrl" to "coverUrl",
+            "creator" to "creator",
+            "trackCount" to "trackCount",
+            "shareUrl" to "shareUrl",
+            "isAlbum" to "isAlbum",
+        )
+        val fields = SavedPlaylist::class.java.declaredFields
+            .filterNot { it.isSynthetic }
+            .associateBy { it.name }
+
+        expected.forEach { (fieldName, serializedName) ->
+            val field = fields[fieldName]
+            assertTrue("缺少字段 $fieldName", field != null)
+            val annotation = field!!.getAnnotation(SerializedName::class.java)
+            assertTrue("字段 $fieldName 缺少 @SerializedName", annotation != null)
+            assertEquals(serializedName, annotation!!.value)
+        }
+    }
+
+    /**
+     * JSON 里显式写 `"name": null` 时，Gson 会把 null 反射进这个非空属性。
+     * 若解析时用 isNotBlank() 就会抛 NPE，被外层 runCatching 吞掉后
+     * 整份歌单都会退回空列表——正好是这条防线要防的静默清空。
+     */
+    @Test
+    fun explicitNullNameDoesNotWipeWholeList() {
+        val raw = """[{"id":1,"name":null},{"id":2,"name":"保留"}]"""
+
+        val decoded = parseSavedPlaylists(raw)
+
+        assertEquals(1, decoded.size)
+        assertEquals("保留", decoded.single().name)
+    }
+
     @Test
     fun parsesHandWrittenJsonWithStableKeys() {
         val raw = """

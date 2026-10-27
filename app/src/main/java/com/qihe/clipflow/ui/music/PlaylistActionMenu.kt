@@ -226,8 +226,11 @@ fun PlaylistSortSheet(
                                                 val target = (currentIndex + steps).coerceIn(0, list.lastIndex)
                                                 if (target != currentIndex) {
                                                     moveRef(currentIndex, target)
-                                                    dragOffset -= (target - currentIndex) * rowStepPx
                                                 }
+                                                // 无论是否真的换位都要折算：到了列表两端时 target 会被
+                                                // 钳回原位，若此时不扣减，越界位移会一直累积，
+                                                // 反向拖回时行会先「空走」一段才重新跟手。
+                                                dragOffset -= (target - currentIndex) * rowStepPx
                                             }
                                         }
                                     },

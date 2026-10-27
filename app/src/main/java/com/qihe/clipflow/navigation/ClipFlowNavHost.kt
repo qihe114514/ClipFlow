@@ -17,8 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -58,6 +56,7 @@ import com.qihe.clipflow.ui.music.lyric.resolveLyricRenderMode
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -68,6 +67,12 @@ private const val MINI_PLAYER_GAP_DP = 10
 
 /** 播放器展开/收起动画时长；迷你条的淡出必须与之一致。 */
 private const val PLAYER_EXPAND_MILLIS = 360
+
+/**
+ * 进入二级页后多久才允许把手势识别为「预测性返回预览」。
+ * 略大于页面切换动画（300ms），避免把进场动画误判成返回手势。
+ */
+private const val SECONDARY_SETTLE_MILLIS = 350L
 
 @Composable
 fun ClipFlowNavHost() {
@@ -140,17 +145,32 @@ fun ClipFlowNavHost() {
     }
     val primaryRoutes = remember(primaryItems) { primaryItems.map { it.route } }
 
-    // 底栏作为主导航元素**常驻**，不随路由隐藏。
+    // ========== 底栏显隐 ==========
+    // 底栏只在主页面显示，二级页没有底栏（产品设计）。
     //
-    // 之前它只在主页面显示，带来两个问题：
-    //  1. 从设置等二级页返回时，延时 220ms 再显示的状态机若被打断会永久停在
-    //     隐藏态，用户必须再按一次返回键；
-    //  2. 预测性返回手势的预览阶段 NavController 并未真正出栈（只
-    //     prepareForTransition），路由仍是二级页，于是预览里露出的主界面
-    //     没有底栏——而手势进度无法可靠拦截（NavHost 自己的返回回调优先）。
+    // 唯一例外是**预测性返回手势的预览阶段**：这时主页面已经从下面被揭开，
+    // 底栏缺席会让用户看到残缺界面。
     //
-    // 常驻之后这两个问题都从根上消失，也不需要再依赖手势进度。
-    val showBottomBar = true
+    // 不能按路由判断：NavController 在手势预览时只调用 prepareForTransition，
+    // 并不真正出栈，currentRoute 仍是二级页。可用的信号是 visibleEntries——
+    // 预览期间被揭开的主页面会变成 STARTED，可见条目从 1 变 2。
+    //
+    // 但「push 进入二级页」的过渡动画期间同样是 2 条可见。区别在于持续时间：
+    // 过渡动画约 300ms 后 NavController 会把下层条目降回 CREATED，可见数回落到 1；
+    // 而手势预览会一直保持到用户松手。因此「双条目可见持续超过 350ms」
+    // 就是用户按住的手势预览，不需要再依赖任何时间戳或路由推断。
+    val visibleEntries by navController.visibleEntries.collectAsState()
+    var predictiveBackPreview by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute, visibleEntries.size) {
+        if (currentRoute in primaryRoutes || visibleEntries.size <= 1) {
+            predictiveBackPreview = false
+            return@LaunchedEffect
+        }
+        delay(SECONDARY_SETTLE_MILLIS)
+        if (visibleEntries.size > 1) predictiveBackPreview = true
+    }
+
+    val showBottomBar = currentRoute in primaryRoutes || predictiveBackPreview
     val showTopBar = currentRoute != null
     val showTopBarBlur = showTopBar && currentRoute != Screen.History.route
     val pagerState = rememberPagerState(
@@ -475,8 +495,11 @@ fun ClipFlowNavHost() {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(
-                    // 底栏常驻，所以迷你条始终按底栏高度抬高。
-                    bottom = bottomBarHeight + MINI_PLAYER_GAP_DP.dp
+                    bottom = if (showBottomBar) {
+                        bottomBarHeight + MINI_PLAYER_GAP_DP.dp
+                    } else {
+                        20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    }
                 ),
         ) {
             // 迷你条在 BackgroundWallpaperLayer 之外，必须显式提供场景 backdrop，

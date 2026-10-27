@@ -441,7 +441,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         searchJob = viewModelScope.launch {
             // 专辑与歌单走不同接口：一律用 playlist() 会让加号添加的专辑
             // 点开就报「歌单不存在」。
-            val result = if (card.isAlbum) repository.album(card.id) else repository.playlist(card.id)
+            //
+            // 旧版本（4.5.0 之前）保存的条目没有 isAlbum 字段，反序列化后默认 false，
+            // 会先按歌单去查并失败；这时再按专辑重试一次，让老数据也能打开。
+            val primary = if (card.isAlbum) repository.album(card.id) else repository.playlist(card.id)
+            val result = primary.recoverCatching { error ->
+                if (card.isAlbum) throw error else repository.album(card.id).getOrThrow()
+            }
             result.fold(
                 onSuccess = { loaded ->
                     saveCollectionHistory(loaded)
@@ -743,15 +749,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess = { collections ->
                     accountCollections = collections
                     _ui.update { it.copy(playlistsLoading = false) }
-                    // 账号歌单已经覆盖的本地条目直接移除：它们不会再显示（同 id 去重），
-                    // 留着只会变成「看不见也删不掉」的孤儿。备注名按 id 保留，
-                    // 所以账号卡片仍会显示用户起过的备注。
-                    val accountIds = collections.mapTo(HashSet()) { it.id }
-                    val pruned = savedPlaylists.filterNot { it.id in accountIds }
-                    if (pruned.size != savedPlaylists.size) {
-                        savedPlaylists = pruned
-                        preferences.setMusicPlaylists(pruned)
-                    }
+                    // 不删除本地里与账号歌单同 id 的条目：它们只是被去重隐藏
+                    // （publishPlaylists 里 filterNot），退出登录后仍会重新出现。
+                    // 直接删会变成「登录一下歌单就没了」的静默数据丢失。
                 },
                 onFailure = { error ->
                     _ui.update {

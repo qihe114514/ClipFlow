@@ -34,8 +34,7 @@ fun OpenSourceScreen() {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            // 底栏在所有页面常驻，末尾内容必须让出它的高度，否则最后一段被压住。
-            .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 110.dp),
+            .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         OpenSourceSection(
