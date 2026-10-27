@@ -33,21 +33,31 @@ private val savedPlaylistGson = Gson()
 /**
  * 反序列化手动歌单列表。
  *
- * 任何损坏数据都退回空列表，不影响页面打开；同时过滤掉缺少 id 或名字的条目，
- * 避免把无效数据带进 UI。
+ * 任何损坏数据都退回空列表，不影响页面打开。
+ *
+ * 所有字符串字段都要归一化：JSON 里写 `"name": null` 时 Gson 会把 null
+ * 反射进这些非空属性，后续任何 `isNotBlank()` 都会抛 NPE，被外层
+ * runCatching 吞掉后整份歌单都会退回空列表——正好是这条防线要防的静默清空。
  */
 internal fun parseSavedPlaylists(raw: String?): List<SavedPlaylist> {
     if (raw.isNullOrBlank()) return emptyList()
     return runCatching {
         savedPlaylistGson.fromJson(raw, Array<SavedPlaylist>::class.java)
-            // name 必须用 isNullOrBlank：JSON 里写 `"name": null` 时 Gson 会
-            // 把 null 反射进这个非空属性，直接调 isNotBlank() 会抛 NPE，
-            // 被外层 runCatching 吞掉后整份歌单都会退回空列表。
-            ?.filter { it != null && it.id > 0 && !it.name.isNullOrBlank() }
-            ?.toList()
+            ?.mapNotNull { it?.normalized() }
+            ?.filter { it.id > 0 && it.name.isNotBlank() }
             .orEmpty()
     }.getOrDefault(emptyList())
 }
+
+/** 把可能为 null 的字符串字段补成空串，其余字段保持原值。 */
+private fun SavedPlaylist.normalized(): SavedPlaylist? = runCatching {
+    copy(
+        name = name ?: "",
+        coverUrl = coverUrl ?: "",
+        creator = creator ?: "",
+        shareUrl = shareUrl ?: "",
+    )
+}.getOrNull()
 
 internal fun encodeSavedPlaylists(playlists: List<SavedPlaylist>): String =
     savedPlaylistGson.toJson(playlists)

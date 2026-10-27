@@ -56,7 +56,6 @@ import com.qihe.clipflow.ui.music.lyric.resolveLyricRenderMode
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -68,11 +67,6 @@ private const val MINI_PLAYER_GAP_DP = 10
 /** 播放器展开/收起动画时长；迷你条的淡出必须与之一致。 */
 private const val PLAYER_EXPAND_MILLIS = 360
 
-/**
- * 进入二级页后多久才允许把手势识别为「预测性返回预览」。
- * 略大于页面切换动画（300ms），避免把进场动画误判成返回手势。
- */
-private const val SECONDARY_SETTLE_MILLIS = 350L
 
 @Composable
 fun ClipFlowNavHost() {
@@ -146,31 +140,15 @@ fun ClipFlowNavHost() {
     val primaryRoutes = remember(primaryItems) { primaryItems.map { it.route } }
 
     // ========== 底栏显隐 ==========
-    // 底栏只在主页面显示，二级页没有底栏（产品设计）。
+    // 底栏只在主页面显示，二级页不显示（产品设计）。
     //
-    // 唯一例外是**预测性返回手势的预览阶段**：这时主页面已经从下面被揭开，
-    // 底栏缺席会让用户看到残缺界面。
-    //
-    // 不能按路由判断：NavController 在手势预览时只调用 prepareForTransition，
-    // 并不真正出栈，currentRoute 仍是二级页。可用的信号是 visibleEntries——
-    // 预览期间被揭开的主页面会变成 STARTED，可见条目从 1 变 2。
-    //
-    // 但「push 进入二级页」的过渡动画期间同样是 2 条可见。区别在于持续时间：
-    // 过渡动画约 300ms 后 NavController 会把下层条目降回 CREATED，可见数回落到 1；
-    // 而手势预览会一直保持到用户松手。因此「双条目可见持续超过 350ms」
-    // 就是用户按住的手势预览，不需要再依赖任何时间戳或路由推断。
-    val visibleEntries by navController.visibleEntries.collectAsState()
-    var predictiveBackPreview by remember { mutableStateOf(false) }
-    LaunchedEffect(currentRoute, visibleEntries.size) {
-        if (currentRoute in primaryRoutes || visibleEntries.size <= 1) {
-            predictiveBackPreview = false
-            return@LaunchedEffect
-        }
-        delay(SECONDARY_SETTLE_MILLIS)
-        if (visibleEntries.size > 1) predictiveBackPreview = true
-    }
-
-    val showBottomBar = currentRoute in primaryRoutes || predictiveBackPreview
+    // 这里的 showBottomBar 只用于「迷你播放条要不要给底栏让位」。
+    // 底栏本身被放进了 MainPager 所在的内容层（见下方），
+    // 这样预测性返回手势揭开主页面时会连底栏一起被揭开，不需要任何手势检测：
+    // NavController 在预览期只 prepareForTransition、不真正出栈，
+    // 按路由判断或监听 visibleEntries 都拿不到预览信号
+    // （AOSP 的 NavHost 源码里明确注释了 previous entry 不会出现在 visibleEntries）。
+    val showBottomBar = currentRoute in primaryRoutes
     val showTopBar = currentRoute != null
     val showTopBarBlur = showTopBar && currentRoute != Screen.History.route
     val pagerState = rememberPagerState(
@@ -304,6 +282,43 @@ fun ClipFlowNavHost() {
                         interactive = currentRoute in primaryRoutes,
                     )
 
+                    // ========== 悬浮底栏 ==========
+                    // 必须放在 NavHost **之前**（即 z 序更低）：
+                    //  1. 主页面在 NavHost 里是透明占位，底栏照样可见；
+                    //  2. 二级页是不透明的整页内容，会自然盖住底栏；
+                    //  3. 预测性返回手势揭开主页面时，底栏跟着内容一起被揭开。
+                    //
+                    // 所以这里**不按路由隐藏**：隐藏交给二级页盖住即可。
+                    // 若按路由隐藏，预览期路由仍是二级页，底栏根本不会被组合出来，
+                    // 于是预览里露出的主界面缺底栏——这正是之前反复没修掉的问题
+                    // （预览期 NavController 不出栈，visibleEntries 也不更新，
+                    //  AOSP 的 NavHost 源码里明确注释了这一点）。
+                    if (!showFullPlayer) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomCenter)
+                        ) {
+                            FloatingBottomBar(
+                                prefs = prefs,
+                                backdrop = sceneBackdrop,
+                                primaryPagerState = primaryPagerState,
+                                onTabSelected = { index ->
+                                    val route = primaryItems.getOrNull(index)?.route
+                                    if (route != null) {
+                                        if (currentRoute == route) {
+                                            primaryPagerState.animateToPage(index)
+                                        } else {
+                                            // Route is the single source of truth; the pager
+                                            // follows it through the currentRoute effect.
+                                            navController.navigateToPrimary(route)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+                    }
 
                     NavHost(
                         navController = navController,
@@ -393,8 +408,6 @@ fun ClipFlowNavHost() {
                 }
             }
 
-            // ========== 悬浮底栏 ==========
-
             // 全局下载药丸（跨页面持久）
             val pillVisible by DownloadPillState.visible.collectAsState()
             val pillProgress by DownloadPillState.progress.collectAsState()
@@ -447,33 +460,6 @@ fun ClipFlowNavHost() {
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }
-            }
-        }
-
-        if (showBottomBar && !showFullPlayer) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-            ) {
-                FloatingBottomBar(
-                    prefs = prefs,
-                    backdrop = sceneBackdrop,
-                    primaryPagerState = primaryPagerState,
-                    onTabSelected = { index ->
-                        val route = primaryItems.getOrNull(index)?.route
-                        if (route != null) {
-                            if (currentRoute == route) {
-                                primaryPagerState.animateToPage(index)
-                            } else {
-                                // Route is the single source of truth; the pager
-                                // follows it through the currentRoute effect.
-                                navController.navigateToPrimary(route)
-                            }
-                        }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
             }
         }
 

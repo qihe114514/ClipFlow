@@ -217,21 +217,27 @@ fun PlaylistSortSheet(
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragOffset += amount.y
-                                        // 跨过一行就立即换位，并把残余位移折算回新行。
+                                        // 跨过一行就立即换位。
                                         val steps = (dragOffset / rowStepPx).roundToInt()
                                         if (steps != 0) {
                                             val list = currentPlaylists
                                             val currentIndex = list.indexOfFirst { it.id == card.id }
                                             if (currentIndex >= 0) {
                                                 val target = (currentIndex + steps).coerceIn(0, list.lastIndex)
-                                                if (target != currentIndex) {
-                                                    moveRef(currentIndex, target)
-                                                }
-                                                // 无论是否真的换位都要折算：到了列表两端时 target 会被
-                                                // 钳回原位，若此时不扣减，越界位移会一直累积，
-                                                // 反向拖回时行会先「空走」一段才重新跟手。
+                                                if (target != currentIndex) moveRef(currentIndex, target)
+                                                // 残余位移按**实际**移动的格数折算。到了列表两端时
+                                                // target 会被钳回原位、位移不扣减，越界部分会一直
+                                                // 累积，反向拖回时行先「空走」一段才跟手。
                                                 dragOffset -= (target - currentIndex) * rowStepPx
                                             }
+                                        }
+                                        // 位移本身也要夹在当前行可移动的范围内：
+                                        // 否则首尾行能被拖出列表、盖住对话框标题。
+                                        val index = currentPlaylists.indexOfFirst { it.id == card.id }
+                                        if (index >= 0) {
+                                            val maxUp = -index * rowStepPx
+                                            val maxDown = (currentPlaylists.lastIndex - index) * rowStepPx
+                                            dragOffset = dragOffset.coerceIn(maxUp, maxDown)
                                         }
                                     },
                                 )

@@ -444,9 +444,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             //
             // 旧版本（4.5.0 之前）保存的条目没有 isAlbum 字段，反序列化后默认 false，
             // 会先按歌单去查并失败；这时再按专辑重试一次，让老数据也能打开。
-            val primary = if (card.isAlbum) repository.album(card.id) else repository.playlist(card.id)
-            val result = primary.recoverCatching { error ->
-                if (card.isAlbum) throw error else repository.album(card.id).getOrThrow()
+            //
+            // 重试只在「歌单接口明确说找不到」时进行，且不能吞掉协程取消——
+            // 否则用户切到别的页面会看到「Job was cancelled」这样的假错误。
+            var result = if (card.isAlbum) repository.album(card.id) else repository.playlist(card.id)
+            if (!card.isAlbum && result.isFailure && result.exceptionOrNull()?.isNotFound() == true) {
+                val retried = repository.album(card.id)
+                if (retried.isSuccess) {
+                    result = retried
+                    // 记下类型，避免下次打开还要多打一次失败请求。
+                    val updated = savedPlaylists.map { if (it.id == card.id) it.copy(isAlbum = true) else it }
+                    savedPlaylists = updated
+                    preferences.setMusicPlaylists(updated)
+                }
             }
             result.fold(
                 onSuccess = { loaded ->
@@ -1003,3 +1013,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
 /** 音乐历史在 history 表里的 platform 标记，与 HistoryViewModel 保持一致。 */
 internal const val HISTORY_PLATFORM_MUSIC = "music"
+
+/**
+ * 该错误是否表示「这个 id 不是歌单」。
+ *
+ * 只认接口给出的明确措辞，网络错误、超时、鉴权失败都不算——
+ * 那些情况下换接口重试只会多打一次无效请求，还会掩盖真正的原因。
+ */
+private fun Throwable.isNotFound(): Boolean {
+    val message = message.orEmpty()
+    return message.contains("不存在") || message.contains("不可见")
+}
