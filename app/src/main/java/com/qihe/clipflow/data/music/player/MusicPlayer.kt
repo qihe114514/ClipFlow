@@ -6,13 +6,13 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import com.qihe.clipflow.data.music.MusicPlatform
+import com.qihe.clipflow.data.music.MusicQuality
 import com.qihe.clipflow.data.music.MusicRepository
 import com.qihe.clipflow.data.music.MusicTrack
-import com.qihe.clipflow.data.music.ResolvedStream
+import com.qihe.clipflow.data.music.NeteaseSessionStore
 import com.qihe.clipflow.data.music.lyric.LyricDocument
-import com.qihe.clipflow.data.music.lyric.findLineIndexAt
 import com.qihe.clipflow.data.music.lyric.LyricRepository
+import com.qihe.clipflow.data.music.lyric.findLineIndexAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 enum class RepeatMode { OFF, ALL, ONE }
 
@@ -43,6 +42,8 @@ data class PlayerUiState(
     val activeLineIndex: Int = -1,
     /** 实际解析到的码率（kbps），无法估算时为 null。 */
     val streamBitrateKbps: Int? = null,
+    /** 随机播放的历史，用于「上一首」回到真正播过的那首。 */
+    val shuffleHistory: List<Int> = emptyList(),
 ) {
     val current: MusicTrack? get() = queue.getOrNull(currentIndex)
     val hasTrack: Boolean get() = current != null
@@ -51,11 +52,13 @@ data class PlayerUiState(
 }
 
 /**
- * 应用内播放器：ExoPlayer 只承载「当前这一首」，播放队列由状态层自己维护。
+ * 应用内播放器。
  *
- * 这样做的原因：ExoPlayer 的播放列表需要预先拿到可用的媒体地址，
- * 而网易云的直链要先经过一次解析，把队列塞进 ExoPlayer 会让每次切歌
- * 都触发一轮并发解析。交由状态层按需 prepare 更可控，也更好做错误提示。
+ * ExoPlayer 只承载「当前这一首」，播放队列由状态层自己维护：网易云直链要先解析，
+ * 把整条队列塞进 ExoPlayer 会让每次切歌都触发并发解析，也不便于给出准确的错误提示。
+ *
+ * 媒体通知 / 锁屏 / 蓝牙耳机控制由 [MusicPlaybackService] 的 MediaSession 接出去，
+ * 它的下一首、上一首通过 [sessionPlayer] 转发回这里，因此队列语义只有一份。
  */
 class MusicPlayer(private val context: Context) {
 
@@ -69,6 +72,10 @@ class MusicPlayer(private val context: Context) {
     private var tickerJob: Job? = null
     private var lyricJob: Job? = null
     private var prepareJob: Job? = null
+
+    /** 当前请求的音质；非会员请求高码率时服务端会降级，界面按实际码率显示。 */
+    var quality: MusicQuality = MusicQuality.STANDARD
+        private set
 
     private val player: ExoPlayer by lazy {
         ExoPlayer.Builder(context.applicationContext).build().apply {
@@ -108,6 +115,16 @@ class MusicPlayer(private val context: Context) {
         }
     }
 
+    /**
+     * 交给 MediaSession 的播放器代理。
+     *
+     * ExoPlayer 里始终只有一首歌，所以它自己的「下一首」永远是无效命令。
+     * 这里把这些命令改道到本类的队列逻辑，通知栏与耳机线控才能正确切歌。
+     */
+    internal val sessionPlayer: Player by lazy { QueueForwardingPlayer(player, this) }
+
+    // ==================== 队列 ====================
+
     /** 用一首歌开始播放；queue 为空时只播这一首。 */
     fun play(track: MusicTrack, queue: List<MusicTrack> = listOf(track)) {
         val resolvedQueue = queue.ifEmpty { listOf(track) }
@@ -122,9 +139,32 @@ class MusicPlayer(private val context: Context) {
                 durationMs = track.durationMs,
                 activeLineIndex = -1,
                 lyric = LyricDocument.EMPTY,
+                shuffleHistory = emptyList(),
             )
         }
         prepareCurrent(autoplay = true)
+        ensurePlaybackService()
+    }
+
+    /** 用整张歌单替换队列并从指定曲目开始。 */
+    fun playQueue(tracks: List<MusicTrack>, startIndex: Int = 0) {
+        if (tracks.isEmpty()) return
+        val index = startIndex.coerceIn(0, tracks.lastIndex)
+        _state.update {
+            it.copy(
+                queue = tracks,
+                currentIndex = index,
+                isLoading = true,
+                error = null,
+                positionMs = 0,
+                durationMs = tracks[index].durationMs,
+                activeLineIndex = -1,
+                lyric = LyricDocument.EMPTY,
+                shuffleHistory = emptyList(),
+            )
+        }
+        prepareCurrent(autoplay = true)
+        ensurePlaybackService()
     }
 
     /** 追加到队列末尾，不打断当前播放。 */
@@ -132,7 +172,7 @@ class MusicPlayer(private val context: Context) {
         if (tracks.isEmpty()) return
         val current = _state.value
         if (current.queue.isEmpty()) {
-            play(tracks.first(), tracks)
+            playQueue(tracks)
             return
         }
         val merged = current.queue + tracks.filterNot { new -> current.queue.any { it.id == new.id } }
@@ -141,9 +181,53 @@ class MusicPlayer(private val context: Context) {
         }
     }
 
+    /** 插入到「下一首」的位置。 */
+    fun playNext(track: MusicTrack) {
+        val current = _state.value
+        if (current.queue.isEmpty()) {
+            play(track)
+            return
+        }
+        val without = current.queue.filterNot { it.id == track.id }
+        val anchor = without.indexOfFirst { it.id == current.current?.id }
+        val merged = without.toMutableList().apply {
+            add((anchor + 1).coerceIn(0, size), track)
+        }
+        val newIndex = merged.indexOfFirst { it.id == current.current?.id }.coerceAtLeast(0)
+        _state.update { it.copy(queue = merged, currentIndex = newIndex) }
+    }
+
+    /** 从队列移除；移除的是当前曲目时自动切到下一首。 */
+    fun removeAt(index: Int) {
+        val current = _state.value
+        if (index !in current.queue.indices) return
+        val removedCurrent = index == current.currentIndex
+        val queue = current.queue.toMutableList().apply { removeAt(index) }
+        if (queue.isEmpty()) {
+            stop()
+            return
+        }
+        val newIndex = when {
+            index < current.currentIndex -> current.currentIndex - 1
+            removedCurrent -> current.currentIndex.coerceAtMost(queue.lastIndex)
+            else -> current.currentIndex
+        }
+        _state.update { it.copy(queue = queue, currentIndex = newIndex) }
+        if (removedCurrent) prepareCurrent(autoplay = true)
+    }
+
+    /** 清空后续曲目，保留当前播放。 */
+    fun clearUpcoming() {
+        val keep = _state.value.currentIndex + 1
+        if (keep <= 0) return
+        _state.update { it.copy(queue = it.queue.take(keep)) }
+    }
+
+    // ==================== 播放控制 ====================
+
     fun togglePlayPause() {
         when {
-            // 解析中再点一次 = 取消这次加载（音源解析最长 45 秒，不能只靠等）。
+            // 解析中再点一次 = 取消这次加载（音源解析可能等很久）。
             _state.value.isLoading -> {
                 prepareJob?.cancel()
                 prepareJob = null
@@ -161,7 +245,6 @@ class MusicPlayer(private val context: Context) {
             }
             player.isPlaying -> player.pause()
             player.playbackState == Player.STATE_ENDED -> {
-                // 队列播完后 play() 无效，必须回到开头重新播放。
                 player.seekTo(0L)
                 player.play()
             }
@@ -185,7 +268,12 @@ class MusicPlayer(private val context: Context) {
             _state.update { it.copy(positionMs = 0) }
             return
         }
-        val prevIndex = nextIndexFor(state, step = -1) ?: 0
+        val prevIndex = previousIndexFor(state)
+        if (prevIndex == null) {
+            player.seekTo(0L)
+            _state.update { it.copy(positionMs = 0) }
+            return
+        }
         switchTo(prevIndex)
     }
 
@@ -223,9 +311,25 @@ class MusicPlayer(private val context: Context) {
     }
 
     fun toggleShuffle() {
-        _state.update { it.copy(shuffle = !it.shuffle) }
+        _state.update { it.copy(shuffle = !it.shuffle, shuffleHistory = emptyList()) }
     }
 
+    fun setQuality(value: MusicQuality) {
+        if (quality == value) return
+        quality = value
+        // 换档位后当前音源地址失效，重新解析一次。
+        if (_state.value.hasTrack) prepareCurrent(autoplay = player.isPlaying)
+    }
+
+    fun stop() {
+        prepareJob?.cancel()
+        prepareJob = null
+        lyricJob?.cancel()
+        stopTicker()
+        player.stop()
+        player.clearMediaItems()
+        _state.update { PlayerUiState(repeatMode = it.repeatMode, shuffle = it.shuffle) }
+    }
 
     fun release() {
         stopTicker()
@@ -236,18 +340,56 @@ class MusicPlayer(private val context: Context) {
 
     // ==================== 内部 ====================
 
+    /**
+     * 播放开始时拉起媒体服务。
+     *
+     * Media3 的 MediaSessionService 会在播放期间自行升级为前台服务并发布
+     * MediaStyle 通知；这里只需要保证服务已经启动、会话已经建立。
+     */
+    private fun ensurePlaybackService() {
+        runCatching { MusicPlaybackService.start(context) }
+    }
+
+    /**
+     * 随机模式下「下一首」从未播过的曲目里挑，并记录历史；
+     * 「上一首」优先回退历史，避免随机模式下前后两首互相弹跳。
+     */
     private fun nextIndexFor(state: PlayerUiState, step: Int): Int? {
         val size = state.queue.size
         if (size == 0) return null
-        if (state.shuffle && step > 0 && size > 1) {
-            return (state.queue.indices - state.currentIndex).randomOrNull()
+        if (state.shuffle && size > 1) {
+            val played = state.shuffleHistory.toSet() + state.currentIndex
+            val target = state.queue.indices.filterNot { it in played }.randomOrNull()
+                ?: (state.queue.indices - state.currentIndex).randomOrNull()
+                ?: return null
+            _state.update {
+                it.copy(shuffleHistory = (it.shuffleHistory + it.currentIndex).takeLast(size))
+            }
+            return target
         }
         val raw = state.currentIndex + step
         return when {
             raw in 0 until size -> raw
-            // 手动切歌时单曲循环也应能跳到下一首，否则「下一首」按钮在末曲会失效；
+            // 手动切歌时单曲循环也应能跳到下一首，否则「下一首」在末曲会失效；
             // 自动播放结束时的单曲循环由 onTrackEnded 单独处理。
             state.repeatMode != RepeatMode.OFF -> (raw + size) % size
+            else -> null
+        }
+    }
+
+    private fun previousIndexFor(state: PlayerUiState): Int? {
+        if (state.shuffle) {
+            val history = state.shuffleHistory
+            if (history.isNotEmpty()) {
+                _state.update { it.copy(shuffleHistory = it.shuffleHistory.dropLast(1)) }
+                return history.last()
+            }
+            return nextIndexFor(state, step = -1)
+        }
+        val raw = state.currentIndex - 1
+        return when {
+            raw >= 0 -> raw
+            state.repeatMode != RepeatMode.OFF -> state.queue.lastIndex
             else -> null
         }
     }
@@ -279,23 +421,12 @@ class MusicPlayer(private val context: Context) {
         _state.update {
             it.copy(isLoading = true, error = null, isPlaying = false, streamBitrateKbps = null)
         }
+        // 歌词与音源并行拉取：歌词链路更长（TTML → QQ → 网易云），串行会让首句迟到。
+        loadLyric(track)
 
         prepareJob = scope.launch {
             val resolved = withContext(Dispatchers.IO) {
-                when {
-                    track.audioUrl.isNotBlank() ->
-                        Result.success(ResolvedStream(url = track.audioUrl))
-                    // QQ 音乐的 id 是本地哈希，绝不能拿去查网易云接口，
-                    // 否则会播到一首完全无关的歌。上游暂不可用时明确报错。
-                    track.platform != MusicPlatform.NETEASE ->
-                        Result.failure(IOException("QQ 音乐播放暂不可用，请使用网易云曲目"))
-                    else -> repository.songUrls(track.id).fold(
-                        onSuccess = { urls ->
-                            repository.resolveStreamUrl(urls.first().url.orEmpty())
-                        },
-                        onFailure = { Result.failure(it) },
-                    )
-                }
+                repository.resolvePlayable(track, quality)
             }
             // 解析期间用户可能已经切歌。
             if (_state.value.current?.stableKey != track.stableKey) return@launch
@@ -308,11 +439,9 @@ class MusicPlayer(private val context: Context) {
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            // 该接口只提供标准音质，按实际字节标注，不虚构无损。
                             streamBitrateKbps = stream.estimatedBitrateKbps(track.durationMs),
                         )
                     }
-                    loadLyric(track)
                 },
                 onFailure = { error ->
                     _state.update {
@@ -333,23 +462,23 @@ class MusicPlayer(private val context: Context) {
     private fun loadLyric(track: MusicTrack) {
         lyricJob?.cancel()
         _state.update { it.copy(lyricLoading = true, lyric = LyricDocument.EMPTY, activeLineIndex = -1) }
-        // 歌词同样只能查网易云；QQ 曲目的 id 无意义，不查。
-        if (track.platform != MusicPlatform.NETEASE) {
-            _state.update { it.copy(lyricLoading = false) }
-            return
-        }
         lyricJob = scope.launch {
             val lyric = withContext(Dispatchers.IO) {
                 val netease = repository.lyric(track.id).getOrNull()
                 lyricRepository.load(
-                    songId = track.id,
-                    neteaseLrc = netease?.lrc,
-                    neteaseTranslation = netease?.tlyric,
-                    neteaseRoman = netease?.romalrc,
-                    neteaseWordLevel = netease?.klyric,
+                    LyricRepository.Input(
+                        songId = track.id,
+                        name = track.name,
+                        artists = track.artists,
+                        durationMs = track.durationMs,
+                        neteaseLrc = netease?.lrc?.lyric,
+                        neteaseTranslation = netease?.tlyric?.lyric,
+                        neteaseRoman = netease?.romalrc?.lyric,
+                        neteaseWordLevel = netease?.klyric?.lyric,
+                    )
                 )
             }
-            if (_state.value.current?.id != track.id) return@launch
+            if (_state.value.current?.stableKey != track.stableKey) return@launch
             _state.update {
                 it.copy(
                     lyric = lyric,
@@ -403,7 +532,7 @@ class MusicPlayer(private val context: Context) {
 
 private fun MusicTrack.toMediaItem(url: String): MediaItem =
     MediaItem.Builder()
-        .setMediaId(id.toString())
+        .setMediaId(stableKey)
         .setUri(url)
         .setMediaMetadata(
             MediaMetadata.Builder()
@@ -415,7 +544,40 @@ private fun MusicTrack.toMediaItem(url: String): MediaItem =
         )
         .build()
 
-/** 全局单例：底部迷你条与全屏播放器共享同一份播放状态。 */
+/**
+ * 把 ExoPlayer 的队列命令转发到 [MusicPlayer] 的真实队列。
+ *
+ * ExoPlayer 里只放了一首歌，因此它原生的 hasNext / seekToNext 永远是「没有下一首」；
+ * 通知栏、锁屏、耳机线控都依赖这些命令，必须显式声明为可用并改道。
+ */
+private class QueueForwardingPlayer(
+    player: Player,
+    private val host: MusicPlayer,
+) : androidx.media3.common.ForwardingPlayer(player) {
+
+    private val queueCommands = super.getAvailableCommands().buildUpon()
+        .add(Player.COMMAND_SEEK_TO_NEXT)
+        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        .build()
+
+    override fun getAvailableCommands(): Player.Commands = queueCommands
+
+    override fun hasNextMediaItem(): Boolean = host.state.value.queue.size > 1
+
+    override fun hasPreviousMediaItem(): Boolean = host.state.value.queue.size > 1
+
+    override fun seekToNext() = host.next()
+
+    override fun seekToNextMediaItem() = host.next()
+
+    override fun seekToPrevious() = host.previous()
+
+    override fun seekToPreviousMediaItem() = host.previous()
+}
+
+/** 全局单例：底部迷你条、全屏播放器与媒体通知共享同一份播放状态。 */
 object MusicPlayerHolder {
     @Volatile
     private var instance: MusicPlayer? = null
@@ -424,4 +586,7 @@ object MusicPlayerHolder {
         instance ?: synchronized(this) {
             instance ?: MusicPlayer(context.applicationContext).also { instance = it }
         }
+
+    /** 进程内已创建的实例；媒体服务用它拿到正在播放的播放器。 */
+    fun peek(): MusicPlayer? = instance
 }

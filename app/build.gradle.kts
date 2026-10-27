@@ -41,8 +41,8 @@ android {
         applicationId = "com.qihe.clipflow"
         minSdk = 29
         targetSdk = 37
-        versionCode = 102
-        versionName = "4.3.5"
+        versionCode = 103
+        versionName = "4.4.0"
         buildConfigField("String", "DOUYIN_API_KEY", "\"$douyinApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -146,6 +146,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.10.0")
     implementation("androidx.media3:media3-common:1.10.0")
     implementation("androidx.media3:media3-ui-compose:1.10.0")
+    // 媒体通知（MediaSession）：锁屏 / 通知栏 / 蓝牙耳机控制
+    implementation("androidx.media3:media3-session:1.10.0")
 
     // Room
     implementation("androidx.room:room-runtime:2.8.4")

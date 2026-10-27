@@ -37,7 +37,10 @@ import com.composables.icons.lucide.Library
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.MessageCircle
+import com.composables.icons.lucide.ListMusic
+import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.MessageSquare
+import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Music
 import com.composables.icons.lucide.Music2
 import com.composables.icons.lucide.Palette
@@ -156,4 +159,9 @@ object ClipFlowIcons {
     val QrCode = Lucide.QrCode
     val Hand = Lucide.Hand
     val WaterDrop = Lucide.Droplets
+
+    val Plus = Lucide.Plus
+    val Logout = Lucide.LogOut
+    /** 底栏「音乐解析」用歌单图标，和「视频解析」的抖音图标区分开。 */
+    val Playlist = Lucide.ListMusic
 }

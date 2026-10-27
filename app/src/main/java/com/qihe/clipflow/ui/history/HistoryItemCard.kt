@@ -34,6 +34,7 @@ import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.components.TypeBadge
 import com.qihe.clipflow.ui.theme.DouyinAccent
+import com.qihe.clipflow.ui.theme.NeteaseAccent
 import com.qihe.clipflow.ui.theme.VideoTypeBadge
 import com.qihe.clipflow.ui.theme.XiaohongshuAccent
 import java.text.SimpleDateFormat
@@ -70,17 +71,18 @@ fun HistoryItemCard(
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    val isDouyin = item.platform == "douyin"
                     Icon(
                         imageVector = when (item.platform) {
                             "douyin" -> ClipFlowIcons.DouyinBrand
                             "xiaohongshu" -> ClipFlowIcons.Xiaohongshu
+                            "music" -> ClipFlowIcons.Music
                             else -> ClipFlowIcons.BilibiliBrand
                         },
                         contentDescription = null,
                         tint = when (item.platform) {
                             "douyin" -> DouyinAccent
                             "xiaohongshu" -> XiaohongshuAccent
+                            "music" -> NeteaseAccent
                             else -> VideoTypeBadge
                         }.copy(alpha = 0.4f),
                         modifier = Modifier.size(24.dp)
@@ -96,17 +98,18 @@ fun HistoryItemCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val isDouyin = item.platform == "douyin"
                     TypeBadge(
                         text = when (item.platform) {
                             "douyin" -> "抖音"
                             "xiaohongshu" -> "小红书"
                             "bilibili" -> "B站"
+                            "music" -> "音乐"
                             else -> item.platform
                         },
                         color = when (item.platform) {
                             "douyin" -> DouyinAccent
                             "xiaohongshu" -> XiaohongshuAccent
+                            "music" -> NeteaseAccent
                             else -> VideoTypeBadge
                         }
                     )

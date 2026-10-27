@@ -44,6 +44,7 @@ data class LyricDocument(
 
 enum class LyricSource(val label: String) {
     TTML("逐字 · AMLL 词库"),
+    QQ_QRC("逐字 · QQ 音乐"),
     NET_EASE_YRC("逐字 · 网易云"),
     ENHANCED_LRC("逐字 · LRC A2"),
     PLAIN_LRC("行级歌词"),

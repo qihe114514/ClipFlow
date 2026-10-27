@@ -79,6 +79,9 @@ class AppPreferences(private val context: Context) {
 
         // 新手教程是否已展示
         val KEY_TUTORIAL_SHOWN = booleanPreferencesKey("tutorial_shown")
+
+        // 歌词渲染方式: auto / amll / plain
+        val KEY_LYRIC_RENDER_MODE = stringPreferencesKey("lyric_render_mode")
     }
 
     val videoSavePath: Flow<String> = context.dataStore.data.map { prefs ->
@@ -147,6 +150,10 @@ class AppPreferences(private val context: Context) {
 
     val tutorialShown: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_TUTORIAL_SHOWN] ?: false
+    }
+
+    val lyricRenderMode: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_LYRIC_RENDER_MODE] ?: "auto"
     }
 
     // ========== Setters ==========
@@ -245,6 +252,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setPrivacyAgreed(agreed: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_PRIVACY_AGREED] = agreed
+        }
+    }
+
+    suspend fun setLyricRenderMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_RENDER_MODE] = mode
         }
     }
 

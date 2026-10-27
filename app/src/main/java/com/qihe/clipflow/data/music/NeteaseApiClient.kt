@@ -1,0 +1,239 @@
+package com.qihe.clipflow.data.music
+
+import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.qihe.clipflow.util.AppHttp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.IOException
+import java.net.URLEncoder
+
+/**
+ * 网易云官方 Web 接口客户端。
+ *
+ * 之前走第三方聚合网关（`api.bugpk.com`），但它无法登录、只给固定一档音质、
+ * 也拿不到用户歌单。现在直接访问 `music.163.com` 的 `/api/` 端点：
+ * 登录后带上 Cookie 即可读取账号歌单与更高码率音源。
+ *
+ * 这些端点对未登录请求同样开放，所以未登录时搜索、歌单、歌词仍可用，
+ * 只是拿不到用户私有歌单，部分曲目也没有播放地址。
+ */
+class NeteaseApiClient(
+    private val gson: Gson = Gson(),
+) {
+
+    // ==================== 搜索 ====================
+
+    suspend fun search(keyword: String, limit: Int = 40, offset: Int = 0): Result<List<MusicTrack>> =
+        io {
+            val json = getJson(
+                "/api/search/get",
+                mapOf(
+                    "s" to keyword,
+                    "type" to "1",
+                    "limit" to limit.toString(),
+                    "offset" to offset.toString(),
+                ),
+            )
+            val songs = json.getAsJsonObject("result")?.getAsJsonArray("songs")
+                ?: throw IOException("没有找到相关歌曲")
+            songs.mapNotNull { item ->
+                runCatching { gson.fromJson(item, NeteaseSong::class.java).toTrack() }.getOrNull()
+            }.filter { it.id > 0 }
+        }
+
+    // ==================== 歌曲 ====================
+
+    suspend fun songDetail(songId: Long): Result<MusicTrack> = io {
+        val json = getJson("/api/song/detail", mapOf("ids" to "[$songId]"))
+        val song = json.getAsJsonArray("songs")?.firstOrNull()
+            ?: throw IOException("歌曲不存在或已下架")
+        gson.fromJson(song, NeteaseSong::class.java).toTrack()
+    }
+
+    /**
+     * 取播放直链。
+     *
+     * 新版 `/api/song/enhance/player/url/v1` 会按 `level` 返回对应码率，无版权时
+     * 返回 `url: null` + `code: 404`；旧版接口忽略 level，只作为兜底。
+     */
+    suspend fun songUrl(songId: Long, quality: MusicQuality): Result<NeteaseSongUrl> = io {
+        val v1 = runCatching {
+            firstUrl(
+                getJson(
+                    "/api/song/enhance/player/url/v1",
+                    mapOf("ids" to "[$songId]", "level" to quality.apiValue, "encodeType" to "mp3"),
+                )
+            )
+        }.getOrNull()
+        if (v1?.url.isNullOrBlank().not()) return@io v1!!
+
+        val legacy = runCatching {
+            firstUrl(
+                getJson(
+                    "/api/song/enhance/player/url",
+                    mapOf("ids" to "[$songId]", "br" to quality.bitrate.toString()),
+                )
+            )
+        }.getOrNull()
+        if (legacy?.url.isNullOrBlank().not()) return@io legacy!!
+
+        throw IOException("这首歌暂无可用音源（可能需要会员或已下架）")
+    }
+
+    private fun firstUrl(json: JsonObject): NeteaseSongUrl? =
+        json.getAsJsonArray("data")?.firstOrNull()?.let {
+            runCatching { gson.fromJson(it, NeteaseSongUrl::class.java) }.getOrNull()
+        }
+
+    // ==================== 歌词 ====================
+
+    suspend fun lyric(songId: Long): Result<NeteaseLyric> = io {
+        val json = getJson(
+            "/api/song/lyric",
+            mapOf("id" to songId.toString(), "lv" to "1", "tv" to "1", "rv" to "1", "kv" to "1"),
+        )
+        gson.fromJson(json, NeteaseLyric::class.java)
+    }
+
+    // ==================== 歌单 / 专辑 ====================
+
+    suspend fun playlist(playlistId: Long, trackLimit: Int = 1000): Result<MusicCollection> = io {
+        val json = getJson(
+            "/api/v6/playlist/detail",
+            mapOf("id" to playlistId.toString(), "n" to trackLimit.toString()),
+        )
+        val playlist = json.getAsJsonObject("playlist") ?: throw IOException("歌单不存在或不可见")
+        val data = gson.fromJson(playlist, NeteasePlaylist::class.java)
+        MusicCollection(
+            id = data.id.takeIf { it > 0 } ?: playlistId,
+            name = data.name.orEmpty().ifBlank { "歌单" },
+            coverUrl = data.coverImgUrl.orEmpty().httpsUrl(),
+            creator = data.creator?.nickname.orEmpty(),
+            description = data.description.orEmpty(),
+            trackCount = data.trackCount,
+            tracks = data.tracks.orEmpty().map { it.toTrack() }.filter { it.id > 0 },
+            type = MusicCollectionType.PLAYLIST,
+            shareUrl = "https://music.163.com/playlist?id=$playlistId",
+        )
+    }
+
+    suspend fun album(albumId: Long): Result<MusicCollection> = io {
+        val json = getJson("/api/album/$albumId", emptyMap())
+        val album = json.getAsJsonObject("album") ?: throw IOException("专辑不存在")
+        val songs = album.getAsJsonArray("songs")?.mapNotNull { item ->
+            runCatching { gson.fromJson(item, NeteaseSong::class.java).toTrack() }.getOrNull()
+        }.orEmpty()
+        MusicCollection(
+            id = album.get("id")?.asLong ?: albumId,
+            name = album.get("name")?.asString.orEmpty().ifBlank { "专辑" },
+            coverUrl = (album.get("picUrl")?.asString ?: album.get("blurPicUrl")?.asString)
+                .orEmpty().httpsUrl(),
+            creator = album.getAsJsonObject("artist")?.get("name")?.asString.orEmpty(),
+            description = album.get("description")?.asString.orEmpty(),
+            trackCount = songs.size,
+            tracks = songs.filter { it.id > 0 },
+            type = MusicCollectionType.ALBUM,
+            shareUrl = "https://music.163.com/album?id=$albumId",
+        )
+    }
+
+    /** 账号歌单（含自建与收藏），登录后才有。 */
+    suspend fun userPlaylists(userId: Long, limit: Int = 100): Result<List<MusicCollection>> = io {
+        val created = runCatching {
+            parsePlaylists(
+                getJson(
+                    "/api/user/playlist",
+                    mapOf("uid" to userId.toString(), "limit" to limit.toString(), "offset" to "0"),
+                )
+            )
+        }.getOrDefault(emptyList())
+        // 收藏歌单在另一个端点；任一失败都不影响自建歌单展示。
+        val subscribed = runCatching {
+            parsePlaylists(
+                getJson(
+                    "/api/user/subplaylist",
+                    mapOf("uid" to userId.toString(), "limit" to limit.toString(), "offset" to "0"),
+                )
+            )
+        }.getOrDefault(emptyList())
+        (created + subscribed)
+            .distinctBy { it.id }
+            .filter { it.id > 0 }
+    }
+
+    private fun parsePlaylists(json: JsonObject): List<MusicCollection> =
+        json.getAsJsonArray("playlist")?.mapNotNull { item ->
+            runCatching {
+                val data = gson.fromJson(item, NeteasePlaylist::class.java)
+                MusicCollection(
+                    id = data.id,
+                    name = data.name.orEmpty().ifBlank { "歌单" },
+                    coverUrl = data.coverImgUrl.orEmpty().httpsUrl(),
+                    creator = data.creator?.nickname.orEmpty(),
+                    description = data.description.orEmpty(),
+                    trackCount = data.trackCount,
+                    // 列表接口不返回曲目，点进去再拉详情。
+                    tracks = emptyList(),
+                    type = MusicCollectionType.USER_PLAYLIST,
+                    shareUrl = "https://music.163.com/playlist?id=${data.id}",
+                )
+            }.getOrNull()
+        }.orEmpty()
+
+    // ==================== HTTP ====================
+
+    private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) {
+        rethrowOnCancel(block)
+    }
+
+    private fun getJson(path: String, params: Map<String, String>): JsonObject {
+        val query = params.entries.joinToString("&") { (key, value) ->
+            "$key=" + URLEncoder.encode(value, "UTF-8")
+        }
+        val url = if (query.isEmpty()) "$BASE$path" else "$BASE$path?$query"
+        val cookie = NeteaseSessionStore.cookie()
+        val builder = Request.Builder()
+            .url(url)
+            .get()
+            .addHeader("User-Agent", UA)
+            .addHeader("Referer", REFERER)
+            .addHeader("Accept", "application/json")
+            // 未登录也要带基础 Cookie，否则部分端点会返回 -460 风控。
+            .addHeader("Cookie", if (cookie.isBlank()) ANON_COOKIE else "$cookie; $ANON_COOKIE")
+
+        return AppHttp.shared.newCall(builder.build()).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IOException("网易云接口不可用（HTTP ${response.code}）")
+            }
+            val json = runCatching { gson.fromJson(body, JsonObject::class.java) }.getOrNull()
+                ?: throw IOException("网易云返回了无法解析的数据")
+            val code = json.get("code")?.takeIf { it.isJsonPrimitive }?.asInt
+            if (code != null && code != 200 && code != 0) {
+                val message = json.get("message")?.asString ?: json.get("msg")?.asString
+                throw IOException(message ?: "网易云接口返回错误（code=$code）")
+            }
+            json
+        }
+    }
+
+    /** 仅用于单测：把搜索结果 JSON 直接交给解析逻辑。 */
+    internal fun parseSearchJson(body: String): List<MusicTrack> {
+        val json = gson.fromJson(body, JsonElement::class.java).asJsonObject
+        return json.getAsJsonObject("result")?.getAsJsonArray("songs")
+            ?.mapNotNull { runCatching { gson.fromJson(it, NeteaseSong::class.java).toTrack() }.getOrNull() }
+            ?.filter { it.id > 0 }
+            .orEmpty()
+    }
+
+    private companion object {
+        const val BASE = "https://music.163.com"
+        const val REFERER = "https://music.163.com/"
+        const val UA =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+        const val ANON_COOKIE = "os=android; appver=8.10.90; osver=14; deviceId=clipflow"
+    }
+}

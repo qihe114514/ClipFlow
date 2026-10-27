@@ -58,6 +58,8 @@ import com.qihe.clipflow.ui.component.secondaryPageEntrance
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
+import com.qihe.clipflow.ui.music.lyric.DevicePerformance
+import com.qihe.clipflow.ui.music.lyric.DevicePerformanceDetector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +73,8 @@ data class SettingsUiState(
     val imageSavePath: String = "",
     val audioSavePath: String = "",
     val defaultPage: String = "home",
-    val bottomBarOrder: List<String> = listOf("home", "video", "music")
+    val bottomBarOrder: List<String> = listOf("home", "video", "music"),
+    val lyricRenderMode: String = "auto",
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -88,6 +91,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             launch { prefs.audioSavePath.collect { _uiState.value = _uiState.value.copy(audioSavePath = it) } }
             launch { prefs.defaultPage.collect { _uiState.value = _uiState.value.copy(defaultPage = it) } }
             launch { prefs.bottomBarOrder.collect { _uiState.value = _uiState.value.copy(bottomBarOrder = it) } }
+            launch { prefs.lyricRenderMode.collect { _uiState.value = _uiState.value.copy(lyricRenderMode = it) } }
         }
     }
 
@@ -100,6 +104,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun resetAudioSavePath() { viewModelScope.launch { prefs.setAudioSavePath("") } }
     fun setDefaultPage(page: String) { viewModelScope.launch { prefs.setDefaultPage(page) } }
     fun setBottomBarOrder(order: List<String>) { viewModelScope.launch { prefs.setBottomBarOrder(order) } }
+    fun setLyricRenderMode(mode: String) { viewModelScope.launch { prefs.setLyricRenderMode(mode) } }
     fun resetTutorial() { viewModelScope.launch { prefs.setTutorialShown(false) } }
 }
 
@@ -257,6 +262,53 @@ fun SettingsScreen(
                 BottomBarOrderEditor(
                     order = uiState.bottomBarOrder,
                     onOrderChange = viewModel::setBottomBarOrder,
+                )
+            }
+        }
+
+        // ========== 播放与歌词 ==========
+        SectionHeader(title = "播放与歌词")
+        GlassCard(modifier = Modifier.secondaryPageEntrance(3)) {
+            Column {
+                Text("歌词样式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "AMLL 歌词逐字渐变、每行缩放与模糊，效果最好但更吃性能；" +
+                        "普通歌词只做整行高亮。自动会按设备处理器档位选择。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "auto" to "自动",
+                        "amll" to "AMLL",
+                        "plain" to "普通",
+                    ).forEach { (key, label) ->
+                        val selected = uiState.lyricRenderMode == key
+                        LiquidButton(
+                            onClick = { viewModel.setLyricRenderMode(key) },
+                            modifier = Modifier.weight(1f),
+                            tint = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            height = 36.dp,
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.Unspecified,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "当前设备档位：${devicePerformanceLabel()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 )
             }
         }
@@ -680,4 +732,11 @@ private fun PathRow(
             )
         }
     }
+}
+
+/** 设备性能档位的中文说明，用于告诉用户「自动」实际选了什么。 */
+private fun devicePerformanceLabel(): String = when (DevicePerformanceDetector.detect()) {
+    DevicePerformance.HIGH -> "高性能（自动使用 AMLL 歌词）"
+    DevicePerformance.MID -> "中端（自动使用 AMLL 歌词）"
+    DevicePerformance.LOW -> "入门（自动使用普通歌词）"
 }

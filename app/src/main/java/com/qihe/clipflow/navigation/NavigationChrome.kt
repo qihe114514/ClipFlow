@@ -34,6 +34,7 @@ import androidx.navigation.NavHostController
 import com.kyant.backdrop.Backdrop
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.ui.bilibili.BilibiliAccountAction
+import com.qihe.clipflow.ui.music.NeteaseAccountAction
 import com.qihe.clipflow.ui.component.LiquidBottomTab
 import com.qihe.clipflow.ui.component.LiquidBottomTabs
 import com.qihe.clipflow.ui.components.GlassIconButton
@@ -101,10 +102,13 @@ fun ClipFlowTopBar(
             }
         },
         actions = {
-            // B 站账号入口常驻在右上角：视频解析合并后不再有独立的 B 站页，
-            // 但登录态是 B 站解析的前置条件。用户明确要求这个图标「一直保留」，
-            // 所以二级页面也显示，只是让出设置按钮的位置。
-            BilibiliAccountAction()
+            // 账号入口按页面切换：音乐解析页要的是网易云账号，
+            // 其余页面保留常驻的 B 站登录入口（用户明确要求它「一直保留」）。
+            if (currentRoute == Screen.Music.route) {
+                NeteaseAccountAction()
+            } else {
+                BilibiliAccountAction()
+            }
             Spacer(Modifier.width(8.dp))
             if (!isDetailPage) {
                 GlassIconButton(

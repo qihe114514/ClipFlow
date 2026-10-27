@@ -9,7 +9,7 @@ package com.qihe.clipflow.data.music
  * - https://y.music.163.com/m/song?id=186016
  * - https://music.163.com/playlist?id=3778678
  * - https://music.163.com/album?id=32311
- * - 分享文本「分享周杰伦的单曲《晴天》https://163cn.tv/xxxx」→ 纯数字 id 兜底
+ * - 分享文本「分享周杰伦的单曲《晴天》https://163cn.tv/xxxx」→ 短链需跟随跳转
  */
 object MusicLinkParser {
 
@@ -23,9 +23,6 @@ object MusicLinkParser {
     fun parse(rawInput: String?): MusicLink? {
         val value = rawInput?.trim().orEmpty()
         if (value.isEmpty()) return null
-
-        // QQ 音乐链接先判定（域名不同，不会和网易云混淆）。
-        QqMusicLinkParser.parse(value)?.let { return it }
 
         albumPattern.find(value)?.let { return MusicLink.Album(it.groupValues[1].toLong()) }
         playlistPattern.find(value)?.let { return MusicLink.Playlist(it.groupValues[1].toLong()) }
@@ -48,9 +45,7 @@ object MusicLinkParser {
     fun looksLikeMusicInput(rawInput: String?): Boolean {
         val value = rawInput?.trim().orEmpty()
         if (value.isEmpty()) return false
-        return parse(value) != null ||
-            value.contains("163cn.tv", ignoreCase = true) ||
-            QqMusicLinkParser.looksLikeQqMusic(value)
+        return parse(value) != null || value.contains("163cn.tv", ignoreCase = true)
     }
 
     /** 短链 163cn.tv 无法在本地解析出 id，需要先跟随重定向。 */
@@ -59,4 +54,16 @@ object MusicLinkParser {
 
     fun shortLinkUrl(rawInput: String): String? =
         Regex("""https?://163cn\.tv/\S+""", RegexOption.IGNORE_CASE).find(rawInput)?.value
+
+    /** 跟随短链重定向，拿到真实地址后交给 [parse]。 */
+    fun resolveShortLink(shortUrl: String): String? = runCatching {
+        val request = okhttp3.Request.Builder()
+            .url(shortUrl)
+            .get()
+            .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            .build()
+        com.qihe.clipflow.util.AppHttp.shared.newCall(request).execute().use { response ->
+            response.request.url.toString()
+        }
+    }.getOrNull()
 }

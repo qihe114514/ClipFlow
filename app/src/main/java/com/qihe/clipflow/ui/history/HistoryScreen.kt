@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModelProvider
@@ -128,6 +129,31 @@ fun HistoryScreen(
             )
         }
 
+        Spacer(Modifier.height(10.dp))
+
+        // ========== 视频 / 音乐 分栏 ==========
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            HistoryTab.entries.forEach { tab ->
+                val selected = uiState.tab == tab
+                LiquidButton(
+                    onClick = { viewModel.selectTab(tab) },
+                    modifier = Modifier.weight(1f),
+                    tint = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                    height = 36.dp,
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.Unspecified,
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(8.dp))
 
         // ========== 选择模式操作栏 — 玻璃透明 ==========
@@ -195,7 +221,13 @@ fun HistoryScreen(
                     Icon(ClipFlowIcons.History, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        if (uiState.searchQuery.isNotEmpty()) "没有匹配的记录" else "暂无解析历史",
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            "没有匹配的记录"
+                        } else if (uiState.tab == HistoryTab.MUSIC) {
+                            "暂无音乐记录"
+                        } else {
+                            "暂无视频记录"
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     )

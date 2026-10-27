@@ -19,3 +19,6 @@ gradle-bin.zip
 /.worktrees/
 _tmp/
 /.kotlin
+
+# 本地安全扫描工具的临时状态
+/.mimosa/

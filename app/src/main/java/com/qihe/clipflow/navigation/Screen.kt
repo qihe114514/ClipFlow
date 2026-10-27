@@ -61,8 +61,8 @@ val bottomNavItems = listOf(
     BottomNavItem(
         label = "音乐解析",
         route = Screen.Music.route,
-        selectedIcon = ClipFlowIcons.Audio,
-        unselectedIcon = ClipFlowIcons.Audio
+        selectedIcon = ClipFlowIcons.Playlist,
+        unselectedIcon = ClipFlowIcons.Playlist
     )
 )
 
@@ -83,6 +83,7 @@ fun isSecondaryRoute(route: String?): Boolean = route in secondaryRoutes
 fun historyPlatformRoute(platform: String): String {
     return when (platform) {
         "douyin", "xiaohongshu", "bilibili" -> Screen.Video.route
+        "music", "netease" -> Screen.Music.route
         else -> Screen.Home.route
     }
 }
@@ -90,6 +91,7 @@ fun historyPlatformRoute(platform: String): String {
 fun historyDestinationRoute(platform: String, sourceUrl: String): String {
     return when (historyPlatformRoute(platform)) {
         Screen.Video.route -> Screen.Video.withSourceUrl(sourceUrl)
+        Screen.Music.route -> Screen.Music.withSourceUrl(sourceUrl)
         else -> Screen.Home.route
     }
 }

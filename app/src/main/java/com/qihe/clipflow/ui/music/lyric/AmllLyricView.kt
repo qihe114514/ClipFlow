@@ -2,6 +2,7 @@ package com.qihe.clipflow.ui.music.lyric
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ fun AmllLyricView(
     inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
     duetColor: Color = activeColor,
     textAlign: TextAlign = TextAlign.Start,
+    onSeekToLine: ((Long) -> Unit)? = null,
 ) {
     if (lyric.isEmpty) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -129,6 +131,7 @@ fun AmllLyricView(
                 inactiveColor = inactiveColor,
                 duetColor = duetColor,
                 textAlign = textAlign,
+                onClick = onSeekToLine?.let { seek -> { seek(line.startMs) } },
             )
         }
     }
@@ -158,6 +161,7 @@ private fun LyricLineRow(
     inactiveColor: Color,
     duetColor: Color,
     textAlign: TextAlign,
+    onClick: (() -> Unit)? = null,
 ) {
     val scale by animateFloatAsState(
         targetValue = when {
@@ -204,6 +208,7 @@ private fun LyricLineRow(
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
             .then(if (blurRadius > 0f) Modifier.blur(blurRadius.dp) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 6.dp),
         horizontalAlignment = horizontalAlignment,
     ) {

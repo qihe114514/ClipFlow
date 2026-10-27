@@ -61,7 +61,7 @@ private data class Feature(
 
 private val features = listOf(
     Feature("一键识别平台", "粘贴链接自动分流", ClipFlowIcons.Sparkles),
-    Feature("逐字歌词", "下载即封装封面", ClipFlowIcons.Music),
+    Feature("逐字歌词", "AMLL 歌词与 QQ 逐字", ClipFlowIcons.Music),
     Feature("批量下载", "整张歌单一次搞定", ClipFlowIcons.Download),
     Feature("应用内播放器", "Apple Music 风格", ClipFlowIcons.Play),
     Feature("历史回溯", "解析记录永不丢失", ClipFlowIcons.History),

@@ -1,6 +1,7 @@
 package com.qihe.clipflow.navigation
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
@@ -50,6 +51,9 @@ import com.qihe.clipflow.ui.component.glassEffectsFor
 import com.qihe.clipflow.ui.component.wallpaperContrastScale
 import com.qihe.clipflow.ui.component.SecondaryPageEasing
 import com.qihe.clipflow.data.music.player.MusicPlayerHolder
+import com.qihe.clipflow.ui.music.lyric.DevicePerformanceDetector
+import com.qihe.clipflow.ui.music.lyric.LyricRenderMode
+import com.qihe.clipflow.ui.music.lyric.resolveLyricRenderMode
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
 import kotlinx.coroutines.flow.first
@@ -58,6 +62,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * 底栏自身的可视高度（64dp 胶囊 + 12dp 下边距）。
+ * 迷你播放条要据此抬高，并在两者之间留出 [MINI_PLAYER_GAP_DP] 的间隙。
+ */
+private const val BOTTOM_BAR_HEIGHT_DP = 76
+private const val MINI_PLAYER_GAP_DP = 10
 
 @Composable
 fun ClipFlowNavHost() {
@@ -163,6 +174,27 @@ fun ClipFlowNavHost() {
     val musicPlayer = remember { MusicPlayerHolder.get(context) }
     val playerState by musicPlayer.state.collectAsState()
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+
+    // 歌词渲染档位：设置里可选 auto/amll/plain，auto 时按 CPU 档位决定。
+    val lyricRenderModeKey by produceState(initialValue = "auto") {
+        prefs.lyricRenderMode.collect { value = it }
+    }
+    val resolvedLyricMode = remember(lyricRenderModeKey) {
+        resolveLyricRenderMode(
+            LyricRenderMode.fromKey(lyricRenderModeKey),
+            DevicePerformanceDetector.detect(),
+        )
+    }
+
+    // 迷你条 → 全屏播放器的共享元素过渡：
+    // 封面从迷你条尺寸放大到播放器尺寸，同时迷你条的玻璃底渐隐。
+    val expandProgress by animateFloatAsState(
+        targetValue = if (showFullPlayer) 1f else 0f,
+        animationSpec = tween(360, easing = SecondaryPageEasing),
+        label = "playerExpand",
+    )
+    val coverScale = 1f + expandProgress * 4.2f
+    val coverAlpha = (1f - expandProgress).coerceIn(0f, 1f)
 
     LaunchedEffect(currentRoute, primaryRoutes) {
         val targetPage = primaryRoutes.indexOf(currentRoute)
@@ -422,6 +454,9 @@ fun ClipFlowNavHost() {
         // ========== 全局迷你播放条 ==========
         // 放在导航层而不是音乐页里：切到视频/历史页时播放器仍在放，
         // 用户需要随时能暂停或回到播放器。
+        //
+        // 与底栏之间保留 10dp 间隙：贴在底栏上会读成同一条控件，
+        // 两者是不同的交互层级，需要视觉分离。
         AnimatedVisibility(
             visible = playerState.hasTrack && !showFullPlayer,
             enter = fadeIn(tween(220)),
@@ -430,12 +465,20 @@ fun ClipFlowNavHost() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = if (showBottomBar) 92.dp else 20.dp),
+                .padding(
+                    bottom = if (showBottomBar) {
+                        (BOTTOM_BAR_HEIGHT_DP + MINI_PLAYER_GAP_DP).dp
+                    } else {
+                        20.dp
+                    }
+                ),
         ) {
             MiniPlayerBar(
                 state = playerState,
                 onExpand = { showFullPlayer = true },
                 onTogglePlay = musicPlayer::togglePlayPause,
+                coverScale = coverScale,
+                coverAlpha = coverAlpha,
             )
         }
 
@@ -450,7 +493,9 @@ fun ClipFlowNavHost() {
             MusicPlayerScreen(
                 player = musicPlayer,
                 state = playerState,
+                lyricMode = resolvedLyricMode,
                 onBack = { showFullPlayer = false },
+                coverAlpha = coverAlpha,
             )
         }
         }

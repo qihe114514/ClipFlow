@@ -2,11 +2,9 @@ package com.qihe.clipflow.data.music.download
 
 import android.content.Context
 import com.qihe.clipflow.data.api.model.ContentType
-import com.qihe.clipflow.data.music.MusicPlatform
 import com.qihe.clipflow.data.music.MusicQuality
 import com.qihe.clipflow.data.music.MusicRepository
 import com.qihe.clipflow.data.music.MusicTrack
-import com.qihe.clipflow.data.music.ResolvedStream
 import com.qihe.clipflow.data.music.lyric.LyricDocument
 import com.qihe.clipflow.data.music.lyric.LyricRepository
 import com.qihe.clipflow.data.music.lyric.LyricSerializer
@@ -73,27 +71,10 @@ class MusicDownloader(
         try {
             emit(current.copy(phase = MusicDownloadPhase.PREPARING, fraction = 0.02f))
 
-            // QQ 音乐的 id 是本地哈希，不能拿它去查网易云接口，
-            // 否则会下载到一首完全无关的歌。上游可用前直接拒绝。
-            if (track.platform != MusicPlatform.NETEASE && track.audioUrl.isBlank()) {
-                val error = IOException("QQ 音乐下载暂不可用，请使用网易云曲目")
-                emit(current.copy(error = error.message))
-                return@withContext Result.failure(error)
-            }
-
             // 1) 直链
-            val stream = if (track.audioUrl.isNotBlank()) {
-                ResolvedStream(url = track.audioUrl)
-            } else {
-                val urls = musicRepository.songUrls(track.id, quality).getOrElse { error ->
-                    emit(current.copy(error = error.message ?: "获取播放链接失败"))
-                    return@withContext Result.failure(error)
-                }
-                musicRepository.resolveStreamUrl(urls.first().url.orEmpty())
-                    .getOrElse { error ->
-                        emit(current.copy(error = error.message ?: "音源不可用"))
-                        return@withContext Result.failure(error)
-                    }
+            val stream = musicRepository.resolvePlayable(track, quality).getOrElse { error ->
+                emit(current.copy(error = error.message ?: "音源不可用"))
+                return@withContext Result.failure(error)
             }
 
             // 2) 音频本体（占总进度 0~70%）
@@ -170,19 +151,16 @@ class MusicDownloader(
                     phase = MusicDownloadPhase.DONE,
                     fraction = 1f,
                     savedUri = outcome.uri.toString(),
-                    // 元数据是否真的写进去了要如实报告，不能无条件宣称「已封装」。
-                    // 逐项检查：没有歌词 / 没有封面 / 标签写不进去 / 歌词文件失败。
+                    // 只在真的缺东西时才提示；「已写入封面与歌词」属于预期行为，
+                    // 不必每条都告诉用户一遍。
                     metadataWarning = buildList {
-                        if (!tagged) {
-                            add("音频格式不支持写入标签")
-                        } else {
+                        if (!tagged) add("音频格式不支持写入标签")
+                        else {
                             if (!hasCover) add("未取到封面")
                             if (!hasLyric) add("没有歌词")
                         }
                         if (lrcText.isNotBlank() && !sidecarWritten) add("歌词文件保存失败")
-                    }.takeIf { it.isNotEmpty() }
-                        ?.joinToString("，")
-                        ?.let { if (tagged) it else "$it，封面与歌词未封装" },
+                    }.takeIf { it.isNotEmpty() }?.joinToString("，"),
                 )
             )
             Result.success(outcome.uri.toString())
@@ -198,11 +176,16 @@ class MusicDownloader(
     private suspend fun loadLyric(track: MusicTrack): LyricDocument {
         val lyric = musicRepository.lyric(track.id).getOrNull()
         return lyricRepository.load(
-            songId = track.id,
-            neteaseLrc = lyric?.lrc,
-            neteaseTranslation = lyric?.tlyric,
-            neteaseRoman = lyric?.romalrc,
-            neteaseWordLevel = lyric?.klyric,
+            LyricRepository.Input(
+                songId = track.id,
+                name = track.name,
+                artists = track.artists,
+                durationMs = track.durationMs,
+                neteaseLrc = lyric?.lrc?.lyric,
+                neteaseTranslation = lyric?.tlyric?.lyric,
+                neteaseRoman = lyric?.romalrc?.lyric,
+                neteaseWordLevel = lyric?.klyric?.lyric,
+            )
         )
     }
 

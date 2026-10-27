@@ -9,14 +9,25 @@ import com.qihe.clipflow.data.local.HistoryEntity
 import com.qihe.clipflow.data.repository.HistoryRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 历史分栏：视频解析与音乐解析各自独立。 */
+/** 音乐历史在 history 表里的 platform 标记，与 MusicViewModel 写入时保持一致。 */
+const val MUSIC_PLATFORM = "music"
+
+enum class HistoryTab(val key: String, val label: String) {
+    VIDEO("video", "视频"),
+    MUSIC("music", "音乐"),
+}
+
 data class HistoryUiState(
     val items: List<HistoryEntity> = emptyList(),
+    val tab: HistoryTab = HistoryTab.VIDEO,
     val isSelectionMode: Boolean = false,
     val selectedIds: Set<Long> = emptySet(),
     val searchQuery: String = "",
@@ -36,19 +47,37 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<HistoryUiState> = _uiState
 
     private val _searchQuery = MutableStateFlow("")
+    private val _tab = MutableStateFlow(HistoryTab.VIDEO)
 
     init {
         viewModelScope.launch {
-            _searchQuery
-                .debounce(250)
-                .flatMapLatest { query ->
-                    if (query.isBlank()) historyRepository.getAll()
+            combine(_searchQuery.debounce(250), _tab) { query, tab -> query to tab }
+                .flatMapLatest { (query, tab) ->
+                    val source = if (query.isBlank()) historyRepository.getAll()
                     else historyRepository.search(query)
+                    source.map { items ->
+                        // 音乐记录用 platform = "music" 标记，与视频平台互斥。
+                        items.filter { item ->
+                            val isMusic = item.platform == MUSIC_PLATFORM
+                            if (tab == HistoryTab.MUSIC) isMusic else !isMusic
+                        }
+                    }
                 }
                 .collect { items ->
                     _uiState.value = _uiState.value.copy(items = items)
                 }
         }
+    }
+
+    fun selectTab(tab: HistoryTab) {
+        if (_tab.value == tab) return
+        _tab.value = tab
+        // 切栏后原来的选择没有意义了。
+        _uiState.value = _uiState.value.copy(
+            tab = tab,
+            selectedIds = emptySet(),
+            isSelectionMode = false,
+        )
     }
 
     fun toggleSelectionMode() {

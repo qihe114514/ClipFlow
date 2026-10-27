@@ -1,55 +1,81 @@
 package com.qihe.clipflow.data.music.lyric
 
 import com.google.gson.Gson
-import com.qihe.clipflow.data.music.rethrowOnCancel
 import com.google.gson.JsonObject
+import com.qihe.clipflow.data.music.QqLyricSource
+import com.qihe.clipflow.data.music.rethrowOnCancel
 import com.qihe.clipflow.util.AppHttp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-
 /**
- * 逐字歌词获取链：
- * 1. AMLL TTML 词库（CC0 数据 / MIT 接口）—— 唯一带完整逐字 + 翻译 + 音译的来源；
- * 2. 网易云 klyric（YRC 逐字，命中率较低）；
- * 3. 网易云 lrc / tlyric（行级，保证有歌词可看）。
+ * 逐字歌词获取链（按优先级）：
+ * 1. AMLL TTML 词库 —— 唯一同时带逐字、翻译、音译、背景人声的来源；
+ * 2. QQ 音乐同名歌曲的 QRC 逐字 —— 覆盖 TTML 没有的歌；
+ * 3. 网易云 klyric（YRC 逐字）—— 再兜一层；
+ * 4. 网易云 lrc / tlyric / romalrc（行级）。
  *
- * TTML 词库按网易云歌曲 id 索引，命中率高但覆盖不全，所以三级回退是必要的。
+ * 每一级都可能未命中，所以顺序回退；只有全部失败才返回空歌词。
  */
 class LyricRepository(
     private val gson: Gson = Gson(),
+    private val qqSource: QqLyricSource = QqLyricSource(),
 ) {
 
     private companion object {
         const val TTML_BASE = "https://api.amll.dev/v1/lyrics/get"
     }
 
-    suspend fun load(
-        songId: Long,
-        neteaseLrc: String?,
-        neteaseTranslation: String?,
-        neteaseRoman: String?,
-        neteaseWordLevel: String?,
-    ): LyricDocument = withContext(Dispatchers.IO) {
-        // 1) AMLL TTML 词库
-        fetchTtml(songId)?.let { return@withContext it }
+    data class Input(
+        val songId: Long,
+        val name: String,
+        val artists: String,
+        val durationMs: Long = 0L,
+        val neteaseLrc: String? = null,
+        val neteaseTranslation: String? = null,
+        val neteaseRoman: String? = null,
+        val neteaseWordLevel: String? = null,
+    )
 
-        // 2) 网易云逐字（klyric）
-        val klyric = neteaseWordLevel?.trim().orEmpty()
+    suspend fun load(input: Input): LyricDocument = withContext(Dispatchers.IO) {
+        // 1) AMLL TTML 词库
+        fetchTtml(input.songId)?.let { return@withContext it }
+
+        // 2) QQ 音乐同名歌曲的逐字歌词
+        qqSource.fetchWordLevel(input.name, input.artists, input.durationMs)?.let { qrc ->
+            return@withContext applyNeteaseExtras(qrc, input)
+        }
+
+        // 3) 网易云逐字（klyric）
+        val klyric = input.neteaseWordLevel?.trim().orEmpty()
         if (klyric.isNotEmpty()) {
             val yrc = LrcLyricParser.parseYrc(klyric)
             if (!yrc.isEmpty) {
-                return@withContext LrcLyricParser.mergeTranslation(yrc, neteaseTranslation)
+                return@withContext LrcLyricParser.mergeTranslation(yrc, input.neteaseTranslation)
             }
         }
 
-        // 3) 行级 LRC + 翻译 + 音译
-        val base = LrcLyricParser.parseLrc(neteaseLrc)
+        // 4) 行级 LRC + 翻译 + 音译
+        val base = LrcLyricParser.parseLrc(input.neteaseLrc)
         if (base.isEmpty) return@withContext LyricDocument.EMPTY
-        val withTranslation = LrcLyricParser.mergeTranslation(base, neteaseTranslation)
-        LrcLyricParser.mergeRoman(withTranslation, neteaseRoman)
+        val withTranslation = LrcLyricParser.mergeTranslation(base, input.neteaseTranslation)
+        LrcLyricParser.mergeRoman(withTranslation, input.neteaseRoman)
+    }
+
+    /**
+     * QQ 的 QRC 只带原文，翻译/音译仍要用网易云的。
+     * 这里把网易云的 tlyric/romalrc 按时间戳贴到 QRC 行上。
+     */
+    private fun applyNeteaseExtras(document: LyricDocument, input: Input): LyricDocument {
+        var result = document
+        if (!input.neteaseTranslation.isNullOrBlank()) {
+            result = LrcLyricParser.mergeTranslation(result, input.neteaseTranslation)
+        }
+        if (!input.neteaseRoman.isNullOrBlank()) {
+            result = LrcLyricParser.mergeRoman(result, input.neteaseRoman)
+        }
+        return result
     }
 
     /** 只要 TTML 命中就返回，未命中返回 null 交给下一级。 */
@@ -70,7 +96,6 @@ class LyricRepository(
             TtmlLyricParser.parse(lyrics).takeIf { !it.isEmpty }
         }
     }.getOrNull()
-
 }
 
 /**
@@ -143,13 +168,6 @@ object LyricSerializer {
         val seconds = totalSeconds % 60
         val centis = (clamped % 1000) / 10
         // 必须固定 locale：某些语言的数字不是 ASCII，会让 LRC 时间戳失效。
-        return String.format(
-            java.util.Locale.US,
-            "%02d:%02d.%02d",
-            minutes,
-            seconds,
-            centis,
-        )
+        return String.format(java.util.Locale.US, "%02d:%02d.%02d", minutes, seconds, centis)
     }
 }
-
