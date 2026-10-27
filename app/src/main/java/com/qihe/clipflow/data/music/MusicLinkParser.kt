@@ -13,9 +13,9 @@ package com.qihe.clipflow.data.music
  */
 object MusicLinkParser {
 
-    private val songPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:m/)?song[^"\s]*?\?[^"\s]*id=(\d+)""")
-    private val playlistPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:my/)?(?:m/)?(?:playlist|music/playlist)[^"\s]*?\?[^"\s]*id=(\d+)""")
-    private val albumPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:m/)?album[^"\s]*?\?[^"\s]*id=(\d+)""")
+    private val songPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:m/)?song[^"\s]*?[?&]id=(\d+)""")
+    private val playlistPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:my/)?(?:m/)?(?:playlist|music/playlist)[^"\s]*?[?&]id=(\d+)""")
+    private val albumPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:m/)?album[^"\s]*?[?&]id=(\d+)""")
     private val legacySongPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:m/)?(?:dj/)?song/(\d+)""")
     private val legacyPlaylistPattern = Regex("""(?i)music\.163\.com/(?:#/)?(?:m/)?playlist/(\d+)""")
     private val bareIdPattern = Regex("""^\s*(\d{3,})\s*$""")
@@ -23,6 +23,9 @@ object MusicLinkParser {
     fun parse(rawInput: String?): MusicLink? {
         val value = rawInput?.trim().orEmpty()
         if (value.isEmpty()) return null
+
+        // QQ 音乐链接先判定（域名不同，不会和网易云混淆）。
+        QqMusicLinkParser.parse(value)?.let { return it }
 
         bareIdPattern.find(value)?.let { return MusicLink.Song(it.groupValues[1].toLong()) }
         albumPattern.find(value)?.let { return MusicLink.Album(it.groupValues[1].toLong()) }
@@ -37,7 +40,9 @@ object MusicLinkParser {
     fun looksLikeMusicInput(rawInput: String?): Boolean {
         val value = rawInput?.trim().orEmpty()
         if (value.isEmpty()) return false
-        return parse(value) != null || value.contains("163cn.tv", ignoreCase = true)
+        return parse(value) != null ||
+            value.contains("163cn.tv", ignoreCase = true) ||
+            QqMusicLinkParser.looksLikeQqMusic(value)
     }
 
     /** 短链 163cn.tv 无法在本地解析出 id，需要先跟随重定向。 */

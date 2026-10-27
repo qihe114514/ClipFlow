@@ -70,6 +70,10 @@ class ParseScreenSupport(
         return parseRepository.normalize(target, rawInput)
     }
 
+    /** 本次输入会命中哪个平台；固定平台页恒为该平台，自动识别页可能为 null。 */
+    fun detectPlatform(rawInput: String): SupportedPlatform? =
+        platform ?: PlatformMatcher.detect(rawInput)
+
     suspend fun parse(
         rawInput: String,
         route: DouyinParseRoute = DouyinParseRoute.PRIMARY
@@ -90,7 +94,11 @@ class ParseScreenSupport(
             return parseRepository.parse(target, normalized)
                 .map { DetectedParse(target, normalized, it) }
         }
-        return parseRepository.parseAuto(rawInput)
+        val detected = PlatformMatcher.detect(rawInput)
+            ?: return Result.failure(ParseException(ParseFailure(ParseErrorKind.INVALID_INPUT)))
+        val normalized = parseRepository.normalize(detected, rawInput)
+        return parseRepository.parse(detected, normalized)
+            .map { DetectedParse(detected, normalized, it) }
     }
 
     suspend fun saveHistory(
@@ -121,15 +129,21 @@ class ParseScreenSupport(
     }
 
     fun userMessage(error: Throwable, platformKey: String? = null): String {
-        return if (error is ParseException) {
-            val descriptor = platformKey?.let { runCatching { descriptorForKey(it) }.getOrNull() }
-                ?: platform?.let { descriptorFor(it) }
-            descriptor?.errorMessage(error.failure)
-                ?: error.failure.detail
-                ?: unsupportedInputMessage()
-        } else {
-            error.message ?: "解析失败"
-        }
+        if (error !is ParseException) return error.message ?: "解析失败"
+        val descriptor = platformKey
+            ?.let { key -> runCatching { descriptorForKey(key) }.getOrNull() }
+            ?: platform?.let { descriptorFor(it) }
+        if (descriptor != null) return descriptor.errorMessage(error.failure)
+        // 自动识别入口下没有固定描述符：命中平台时由调用方传 platformKey，
+        // 只有真的无法识别时才提示「未识别到支持的平台」。
+        return error.failure.detail
+            ?: when (error.failure.kind) {
+                ParseErrorKind.EMPTY_INPUT -> emptyInputMessage()
+                ParseErrorKind.INVALID_INPUT,
+                ParseErrorKind.REMOTE_FAILURE,
+                ParseErrorKind.NO_DOWNLOADABLE_CONTENT,
+                ParseErrorKind.UNEXPECTED -> "解析失败，请检查链接后重试"
+            }
     }
 
     private fun descriptorFor(target: SupportedPlatform) = PlatformRegistry.descriptor(target)

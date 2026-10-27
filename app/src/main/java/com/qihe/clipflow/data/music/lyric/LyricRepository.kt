@@ -101,18 +101,25 @@ class LyricRepository(
 }
 
 /**
- * 把内部逐字歌词序列化成标准 LRC（增强型 A2），用于写入文件与音频标签。
- * 行级歌词则输出 `[mm:ss.xx]文本`，与播放器/第三方播放器兼容。
+ * 把内部逐字歌词序列化成 LRC。
+ *
+ * - [toLrc] 默认输出增强型 A2 逐字标签；`includeWordTags = false` 时退化为纯行级 LRC，
+ *   用于写进音频的 USLT 标签——不少播放器会把 `<00:01.00>` 原样显示成歌词文字。
+ * - [toInlineLrc] 输出「每字前一个时间戳」的内联形态，供边车 .lrc 使用。
  */
 object LyricSerializer {
 
-    fun toLrc(doc: LyricDocument, includeTranslation: Boolean = true): String {
+    fun toLrc(
+        doc: LyricDocument,
+        includeTranslation: Boolean = true,
+        includeWordTags: Boolean = true,
+    ): String {
         if (doc.isEmpty) return ""
         return buildString {
             doc.lines.forEach { line ->
                 if (line.isBackground) return@forEach
                 append(formatTime(line.startMs))
-                if (line.isWordLevel) {
+                if (includeWordTags && line.isWordLevel) {
                     line.words.forEach { word ->
                         append("<")
                         append(formatTimestamp(word.startMs))

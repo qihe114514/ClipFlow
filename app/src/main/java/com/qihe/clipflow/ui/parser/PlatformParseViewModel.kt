@@ -171,6 +171,8 @@ open class PlatformParseViewModel(
         parseJob?.cancel()
 
         parseJob = viewModelScope.launch {
+            // 失败时也要知道「按哪个平台解析的」，才能给出平台专属的错误文案。
+            val targetPlatform = parseSupport.detectPlatform(rawInput)
             _uiState.update {
                 it.copy(
                     isParsing = true,
@@ -179,7 +181,7 @@ open class PlatformParseViewModel(
                     shareUrl = "",
                     stats = null,
                     videoBackups = emptyList(),
-                    detectedPlatform = null,
+                    detectedPlatform = targetPlatform,
                 )
             }
 
@@ -215,10 +217,13 @@ open class PlatformParseViewModel(
                 },
                 onFailure = { error ->
                     if (requestId == parseRequestId) {
+                        val platformKey = targetPlatform?.let {
+                            com.qihe.clipflow.data.repository.PlatformRegistry.descriptor(it).historyKey
+                        }
                         _uiState.update {
                             it.copy(
                                 isParsing = false,
-                                error = parseSupport.userMessage(error)
+                                error = parseSupport.userMessage(error, platformKey)
                             )
                         }
                     }
@@ -309,6 +314,17 @@ open class PlatformParseViewModel(
     fun dismissBilibiliDownload() {
         DownloadPillState.hide()
         _uiState.update { it.copy(bilibiliDownload = null, showBilibiliDownloadDialog = false) }
+    }
+
+    /** 把 B 站合成下载转到后台：关闭对话框，用全局下载药丸展示进度。 */
+    fun backgroundBilibiliDownload() {
+        val active = _uiState.value.bilibiliDownload?.takeIf { it.isDownloading } ?: return
+        _uiState.update { it.copy(showBilibiliDownloadDialog = false) }
+        DownloadPillState.sourceRoute = "bilibili"
+        DownloadPillState.show(active.progress, active.speedText) {
+            DownloadPillState.hide()
+            _uiState.update { it.copy(showBilibiliDownloadDialog = true) }
+        }
     }
 
     fun downloadBackupUrl(url: String, label: String) {

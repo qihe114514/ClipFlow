@@ -59,6 +59,7 @@ import com.qihe.clipflow.ui.components.GlassButton
 import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.components.GlassTextField
+import com.qihe.clipflow.ui.components.rememberNotificationPermissionRequest
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 
@@ -77,6 +78,12 @@ fun MusicScreen(
     val uiState by viewModel.uiState.collectAsState()
     val playerState by viewModel.playerState.collectAsState()
     val miniBarReserve = if (playerState.hasTrack) 76.dp else 0.dp
+    val requestNotificationPermission = rememberNotificationPermissionRequest()
+
+    // 下载通知需要 POST_NOTIFICATIONS（Android 13+）；在首次下载前请求。
+    LaunchedEffect(uiState.batch.running) {
+        if (uiState.batch.running) requestNotificationPermission()
+    }
 
     // 系统分享进来的网易云链接：填进输入框并直接解析。
     LaunchedEffect(sourceUrl) {

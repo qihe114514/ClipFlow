@@ -19,7 +19,6 @@ import com.qihe.clipflow.util.MediaStoreHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 
@@ -33,6 +32,8 @@ data class MusicDownloadProgress(
     val speedText: String = "",
     val error: String? = null,
     val savedUri: String? = null,
+    /** 元数据封装的部分失败说明（音频本身已成功落盘）。 */
+    val metadataWarning: String? = null,
 ) {
     val isDone: Boolean get() = phase == MusicDownloadPhase.DONE && error == null
     val isFailed: Boolean get() = error != null
@@ -52,8 +53,6 @@ class MusicDownloader(
     private val appContext = context.applicationContext
     private val downloadManager = DownloadManager(appContext)
     private val preferences = AppPreferences(appContext)
-
-    private val coverClient = OkHttpClient()
 
     /**
      * 下载并封装单曲。
@@ -115,13 +114,14 @@ class MusicDownloader(
             // 4) 封装 ID3
             emit(current.copy(phase = MusicDownloadPhase.TAGGING, fraction = 0.90f))
             val lrcText = LyricSerializer.toInlineLrc(lyricDoc)
-            Id3Tagger.write(
+            val tagged = Id3Tagger.write(
                 audioFile,
                 Id3Tagger.Tag(
                     title = track.name,
                     artist = track.artists,
                     album = track.album,
-                    lyric = if (lyricDoc.isEmpty) "" else LyricSerializer.toLrc(lyricDoc),
+                    // USLT 写行级 LRC：部分播放器会原样显示 A2 的 <...> 时间标签。
+                    lyric = if (lyricDoc.isEmpty) "" else LyricSerializer.toLrc(lyricDoc, includeWordTags = false),
                     coverBytes = coverBytes,
                 ),
             )
@@ -146,13 +146,30 @@ class MusicDownloader(
 
             // 边车 .lrc：系统音乐播放器与第三方播放器都能直接读。
             // 走到这里说明落盘成功，写歌词失败不影响音频本身。
-            if (lrcText.isNotBlank()) {
+            val sidecarWritten = if (lrcText.isNotBlank()) {
                 writeSidecarLyric(track, lrcText, customTree)
+            } else {
+                false
             }
 
             audioFile.delete()
-            emit(current.copy(phase = MusicDownloadPhase.DONE, fraction = 1f, savedUri = outcome.uri.toString()))
+            emit(
+                current.copy(
+                    phase = MusicDownloadPhase.DONE,
+                    fraction = 1f,
+                    savedUri = outcome.uri.toString(),
+                    // 元数据是否真的写进去了要如实报告，不能无条件宣称「已封装」。
+                    metadataWarning = when {
+                        !tagged -> "音频格式不支持写入标签，封面与歌词未封装"
+                        lrcText.isNotBlank() && !sidecarWritten -> "已写入音频标签，但歌词文件保存失败"
+                        else -> null
+                    },
+                )
+            )
             Result.success(outcome.uri.toString())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // 用户取消不是失败，交给上层按取消处理。
+            throw e
         } catch (e: Exception) {
             emit(current.copy(error = e.message ?: "下载失败"))
             Result.failure(e)
@@ -178,7 +195,7 @@ class MusicDownloader(
                 .get()
                 .addHeader("User-Agent", "ClipFlow/Android")
                 .build()
-            coverClient.newCall(request).execute().use { response ->
+            com.qihe.clipflow.util.AppHttp.shared.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 response.body?.bytes()?.takeIf { it.isNotEmpty() }
             }
@@ -186,38 +203,54 @@ class MusicDownloader(
     }
 
     /**
-     * 写同名 .lrc：自定义目录走 SAF（与音频落在同一处），
-     * 默认目录写到 Music/ClipFlow。两条路径都失败时静默放弃。
+     * 写同名 .lrc。
+     *
+     * Android 10+ 的 scoped storage 不允许直接往公共目录写文件（无
+     * WRITE_EXTERNAL_STORAGE 时 `File.writeText` 必然失败），所以默认目录走
+     * MediaStore.Files 插入；用户自定义目录走 SAF，与音频落在同一处。
+     *
+     * @return 是否真的写成功。
      */
-    private suspend fun writeSidecarLyric(track: MusicTrack, lrc: String, customTree: String) {
-        runCatching {
-            withContext(Dispatchers.IO) {
+    private suspend fun writeSidecarLyric(track: MusicTrack, lrc: String, customTree: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
                 val fileName = safeFileName(track) + ".lrc"
                 if (customTree.isNotBlank()) {
                     val tree = androidx.documentfile.provider.DocumentFile
                         .fromTreeUri(appContext, android.net.Uri.parse(customTree))
-                        ?: return@withContext
-                    if (!tree.exists() || !tree.canWrite()) return@withContext
+                        ?: return@runCatching false
+                    if (!tree.exists() || !tree.canWrite()) return@runCatching false
                     val target = tree.findFile(fileName)?.takeIf { it.isFile }
                         ?: tree.createFile("text/plain", fileName)
-                        ?: return@withContext
+                        ?: return@runCatching false
                     appContext.contentResolver.openOutputStream(target.uri)?.use { output ->
                         output.write(lrc.toByteArray(Charsets.UTF_8))
-                    }
+                    } ?: return@runCatching false
+                    true
                 } else {
-                    val dir = File(
-                        android.os.Environment.getExternalStoragePublicDirectory(
-                            android.os.Environment.DIRECTORY_MUSIC
-                        ),
-                        "ClipFlow"
-                    )
-                    if (dir.exists() || dir.mkdirs()) {
-                        File(dir, fileName).writeText(lrc, Charsets.UTF_8)
+                    val resolver = appContext.contentResolver
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                        put(
+                            android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                            "${android.os.Environment.DIRECTORY_MUSIC}/ClipFlow"
+                        )
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
                     }
+                    val collection = android.provider.MediaStore.Files
+                        .getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    val uri = resolver.insert(collection, values) ?: return@runCatching false
+                    resolver.openOutputStream(uri)?.use { output ->
+                        output.write(lrc.toByteArray(Charsets.UTF_8))
+                    } ?: return@runCatching false
+                    values.clear()
+                    values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    true
                 }
-            }
+            }.getOrDefault(false)
         }
-    }
 
     private fun safeFileName(track: MusicTrack): String {
         val raw = listOf(track.name, track.artists)

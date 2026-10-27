@@ -101,7 +101,10 @@ object MusicApiClient {
 
     /**
      * 在第一次音乐请求前调用：确认主网关上是否存在音乐接口。
-     * 只有确认「接口不存在」才切换；网络错误不切换，避免误判后永久降级。
+     *
+     * 只有在拿到明确响应、且该响应表明「接口不存在」时才切到备用网关。
+     * 网络异常（离线、DNS、超时）不写死结论——否则一次断网就会把整个进程
+     * 永久钉在备用网关上，恢复网络后也不会重试。
      */
     suspend fun ensureGateway(): String {
         resolvedBase.get()?.let { return it }
@@ -115,27 +118,39 @@ object MusicApiClient {
             }
         }.getOrNull()
 
-        val base = if (probe != null && isMissingRoute(probe)) {
-            FALLBACK_BASE
-        } else {
-            PRIMARY_BASE
-        }
+        // 探测失败（null）时返回主网关，但不落定，下次调用会再试。
+        if (probe == null) return PRIMARY_BASE
+
+        val base = if (isMissingRoute(probe)) FALLBACK_BASE else PRIMARY_BASE
         resolvedBase.compareAndSet(null, base)
         return resolvedBase.get() ?: base
     }
 
-    /** 网关对未上架路由的统一响应。 */
-    internal fun isMissingRoute(body: String): Boolean =
-        body.contains("接口不存在") || body.contains("\"code\":-1")
+    /**
+     * 网关对未上架路由的统一响应。
+     *
+     * 注意不能只看 `"code":-1`：密钥失效时同样返回 code=-1（「API Key无效」），
+     * 那属于鉴权问题而不是路由缺失，误判会掩盖密钥轮换，也会静默降级到无密钥网关。
+     */
+    internal fun isMissingRoute(body: String): Boolean {
+        if (body.isBlank()) return false
+        val routeMissing = body.contains("接口不存在") ||
+            body.contains("\"error\":\"Not Found\"") ||
+            body.contains("Not Found")
+        val authFailure = body.contains("API Key") || body.contains("Unauthorized")
+        return routeMissing && !authFailure
+    }
 
     /**
      * 163cn.tv 分享短链需要跟随重定向才能拿到真实 id。
-     * 只取重定向目标，不下载页面正文。
+     *
+     * 用 GET 而不是 HEAD：不少短链服务对 HEAD 返回 405 或空重定向；
+     * 这里拿到重定向目标后立刻关闭，不读取正文。
      */
     fun resolveShortLink(shortUrl: String): String? = runCatching {
         val request = Request.Builder()
             .url(shortUrl)
-            .head()
+            .get()
             .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
             .build()
         http.newCall(request).execute().use { response -> response.request.url.toString() }

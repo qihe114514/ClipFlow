@@ -114,7 +114,7 @@ fun ClipFlowNavHost() {
         value = prefs.defaultPage.first()
     }
 
-    val bottomBarOrder by produceState(initialValue = listOf("home", "douyin", "xiaohongshu", "bilibili")) {
+    val bottomBarOrder by produceState(initialValue = bottomNavItems.map { it.route }) {
         prefs.bottomBarOrder.collect { value = it }
     }
 

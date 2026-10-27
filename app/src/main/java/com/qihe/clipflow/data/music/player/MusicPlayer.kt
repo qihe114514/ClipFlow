@@ -142,6 +142,11 @@ class MusicPlayer(private val context: Context) {
     fun togglePlayPause() {
         when {
             player.isPlaying -> player.pause()
+            player.playbackState == Player.STATE_ENDED -> {
+                // 队列播完后 play() 无效，必须回到开头重新播放。
+                player.seekTo(0L)
+                player.play()
+            }
             player.playbackState == Player.STATE_IDLE -> prepareCurrent(autoplay = true)
             else -> player.play()
         }
@@ -250,7 +255,10 @@ class MusicPlayer(private val context: Context) {
         val track = _state.value.current ?: return
         prepareJob?.cancel()
         lyricJob?.cancel()
-        _state.update { it.copy(isLoading = true, error = null) }
+        // 切歌/换源期间先停掉旧音频：否则解析失败时上一首会顶着新标题继续播。
+        player.stop()
+        player.clearMediaItems()
+        _state.update { it.copy(isLoading = true, error = null, isPlaying = false) }
 
         prepareJob = scope.launch {
             val resolved = withContext(Dispatchers.IO) {
@@ -287,6 +295,9 @@ class MusicPlayer(private val context: Context) {
                         it.copy(
                             isLoading = false,
                             isPlaying = false,
+                            positionMs = 0,
+                            durationMs = 0,
+                            activeLineIndex = -1,
                             error = error.message ?: "无法播放这首歌",
                         )
                     }

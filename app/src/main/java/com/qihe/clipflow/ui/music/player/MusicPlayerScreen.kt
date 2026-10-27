@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,9 +51,11 @@ import com.qihe.clipflow.data.music.player.MusicPlayer
 import com.qihe.clipflow.data.music.player.PlayerUiState
 import com.qihe.clipflow.data.music.player.RepeatMode
 import com.qihe.clipflow.ui.component.LiquidButton
+import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.music.lyric.AmllLyricView
+import com.qihe.clipflow.ui.theme.NeteaseAccent
 import kotlin.math.abs
 
 private fun formatDuration(ms: Long): String {
@@ -79,13 +82,14 @@ fun MusicPlayerScreen(
     val track = state.current
 
     Box(Modifier.fillMaxSize()) {
-        // 背景：封面模糊 + 深色渐变，保证白字可读。
+        // 背景：封面放大后高斯模糊，再叠深色渐变，保证白字可读。
         AsyncImage(
             model = track?.coverUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
+                .blur(48.dp)
                 .background(Color.Black),
         )
         Box(
@@ -94,9 +98,9 @@ fun MusicPlayerScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.35f),
-                            Color.Black.copy(alpha = 0.72f),
-                            Color.Black.copy(alpha = 0.92f),
+                            Color.Black.copy(alpha = 0.30f),
+                            Color.Black.copy(alpha = 0.68f),
+                            Color.Black.copy(alpha = 0.90f),
                         )
                     )
                 )
@@ -372,7 +376,7 @@ private fun PlayerIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) Color(0xFF1ED760) else Color.White.copy(alpha = 0.82f),
+            tint = if (active) NeteaseAccent else Color.White.copy(alpha = 0.82f),
             modifier = Modifier.size(22.dp),
         )
     }
@@ -391,65 +395,63 @@ fun MiniPlayerBar(
 ) {
     val track = state.current ?: return
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedRectangle(20.dp, RoundedCornerStyle.Continuous))
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(onClick = onExpand),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = modifier.fillMaxWidth()) {
+        GlassCard(
+            onClick = onExpand,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            AsyncImage(
-                model = track.coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedRectangle(10.dp, RoundedCornerStyle.Continuous)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = track.name,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = track.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedRectangle(10.dp, RoundedCornerStyle.Continuous)),
                 )
-                Text(
-                    text = track.artists,
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onTogglePlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (state.isPlaying) ClipFlowIcons.Pause else ClipFlowIcons.Play,
-                    contentDescription = if (state.isPlaying) "暂停" else "播放",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = track.name,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artists,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) ClipFlowIcons.Pause else ClipFlowIcons.Play,
+                        contentDescription = if (state.isPlaying) "暂停" else "播放",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
-        // 底部进度细线
+        // 底部进度细线，覆在玻璃卡片下沿。
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                .padding(start = 14.dp)
                 .fillMaxWidth(state.progress.coerceIn(0f, 1f))
                 .height(2.dp)
-                .background(Color(0xFF1ED760)),
+                .background(NeteaseAccent),
         )
     }
 }

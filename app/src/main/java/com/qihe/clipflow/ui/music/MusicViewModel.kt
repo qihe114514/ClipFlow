@@ -9,6 +9,8 @@ import com.qihe.clipflow.data.music.MusicLinkParser
 import com.qihe.clipflow.data.music.MusicQuality
 import com.qihe.clipflow.data.music.MusicRepository
 import com.qihe.clipflow.data.music.MusicTrack
+import com.qihe.clipflow.data.music.QqMusicLinkParser
+import com.qihe.clipflow.data.music.QqMusicRepository
 import com.qihe.clipflow.data.music.download.MusicDownloadProgress
 import com.qihe.clipflow.data.music.download.MusicDownloader
 import com.qihe.clipflow.data.music.player.MusicPlayer
@@ -17,11 +19,13 @@ import com.qihe.clipflow.data.music.player.PlayerUiState
 import com.qihe.clipflow.util.DownloadForegroundService
 import com.qihe.clipflow.util.DownloadNotifier
 import com.qihe.clipflow.util.DownloadSessionTracker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class MusicBatchProgress(
     val total: Int = 0,
@@ -55,6 +59,7 @@ data class MusicUiState(
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = MusicRepository()
+    private val qqRepository = QqMusicRepository()
     private val downloader = MusicDownloader(application)
     private val player: MusicPlayer = MusicPlayerHolder.get(application)
 
@@ -95,17 +100,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun submit() {
         val input = _ui.value.input.trim()
         if (input.isEmpty()) {
-            _ui.update { it.copy(error = "请输入歌名、歌手，或粘贴网易云链接") }
+            _ui.update { it.copy(error = "请输入歌名、歌手，或粘贴网易云 / QQ 音乐链接") }
             return
         }
-        val link = MusicLinkParser.parse(input)
-        when (link) {
+        when (val link = MusicLinkParser.parse(input)) {
             is MusicLink.Song -> loadSongById(link.id)
             is MusicLink.Playlist -> loadPlaylist(link.id)
             is MusicLink.Album -> loadAlbum(link.id)
+            is MusicLink.QqSong -> loadQqSong(link.mid)
+            is MusicLink.QqPlaylist, is MusicLink.QqAlbum -> _ui.update {
+                it.copy(error = "QQ 音乐歌单 / 专辑暂不支持，请改用网易云歌单")
+            }
             null -> {
                 if (MusicLinkParser.isShortLink(input)) {
                     resolveShortLinkAndLoad(input)
+                } else if (QqMusicLinkParser.looksLikeQqMusic(input)) {
+                    _ui.update { it.copy(error = "无法识别这条 QQ 音乐链接，请打开单曲页面后复制链接") }
                 } else {
                     search(input)
                 }
@@ -113,10 +123,39 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** QQ 音乐单曲：上游接口不稳定，失败时说明是平台侧问题。 */
+    private fun loadQqSong(mid: String) {
+        searchJob?.cancel()
+        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
+        searchJob = viewModelScope.launch {
+            qqRepository.songDetail(mid).fold(
+                onSuccess = { track ->
+                    _ui.update {
+                        it.copy(searching = false, results = listOf(track), collection = null)
+                    }
+                },
+                onFailure = { error ->
+                    _ui.update {
+                        it.copy(searching = false, error = error.message ?: "QQ 音乐解析失败")
+                    }
+                }
+            )
+        }
+    }
+
     fun search(keyword: String = _ui.value.input.trim()) {
         if (keyword.isBlank()) return
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null, results = emptyList(), collection = null) }
+        _ui.update {
+            it.copy(
+                searching = true,
+                error = null,
+                results = emptyList(),
+                collection = null,
+                // 换一批结果必须清空选择，否则「已选 N / M」会混入上一批的 id。
+                selectedIds = emptySet(),
+            )
+        }
         searchJob = viewModelScope.launch {
             repository.search(keyword, limit = 40).fold(
                 onSuccess = { tracks ->
@@ -137,7 +176,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadSongById(songId: Long) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null) }
+        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
         searchJob = viewModelScope.launch {
             repository.songDetail(songId).fold(
                 onSuccess = { track ->
@@ -152,7 +191,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadPlaylist(playlistId: Long) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null) }
+        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
         searchJob = viewModelScope.launch {
             repository.playlist(playlistId).fold(
                 onSuccess = { collection ->
@@ -174,7 +213,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadAlbum(albumId: Long) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null) }
+        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
         searchJob = viewModelScope.launch {
             repository.album(albumId).fold(
                 onSuccess = { collection ->
@@ -194,13 +233,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 网易云 163cn.tv 分享短链：先跟随重定向再按真实链接处理。 */
+    /**
+     * 网易云 163cn.tv 分享短链：先跟随重定向再按真实链接处理。
+     *
+     * 这里不用 `loadSongById` 之类的入口——它们第一件事就是 cancel searchJob，
+     * 会把正在执行的自己取消掉。改为在同一个协程里走完整条链路。
+     */
     private fun resolveShortLinkAndLoad(input: String) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null) }
+        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
         searchJob = viewModelScope.launch {
             val raw = MusicLinkParser.shortLinkUrl(input) ?: input
-            val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val resolved = withContext(Dispatchers.IO) {
                 com.qihe.clipflow.data.music.MusicApiClient.resolveShortLink(raw)
             }
             val link = MusicLinkParser.parse(resolved)
@@ -208,11 +252,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 _ui.update { it.copy(searching = false, error = "无法解析这个网易云短链") }
                 return@launch
             }
-            when (link) {
-                is MusicLink.Song -> loadSongById(link.id)
-                is MusicLink.Playlist -> loadPlaylist(link.id)
-                is MusicLink.Album -> loadAlbum(link.id)
+            val loaded = when (link) {
+                is MusicLink.Song -> repository.songDetail(link.id).map { listOf(it) to null }
+                is MusicLink.Playlist -> repository.playlist(link.id).map { it.tracks to it }
+                is MusicLink.Album -> repository.album(link.id).map { it.tracks to it }
+                // 短链只可能来自网易云分享页。
+                is MusicLink.QqSong, is MusicLink.QqPlaylist, is MusicLink.QqAlbum ->
+                    Result.failure(IllegalStateException("无法解析这个短链"))
             }
+            loaded.fold(
+                onSuccess = { (tracks, collection) ->
+                    _ui.update {
+                        it.copy(
+                            searching = false,
+                            results = tracks,
+                            collection = collection,
+                            error = if (tracks.isEmpty()) "没有可播放的歌曲" else null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _ui.update { it.copy(searching = false, error = error.message ?: "加载失败") }
+                }
+            )
         }
     }
 
@@ -286,12 +348,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 batch = MusicBatchProgress(total = tracks.size, running = true),
             )
         }
+        // 必须先登记再启动前台服务：服务创建时若看到 activeCount == 0 会立刻 stopSelf。
+        val sessionKey = "music_batch_${System.currentTimeMillis()}"
+        DownloadSessionTracker.begin(sessionKey)
         DownloadForegroundService.start(getApplication())
         downloadJob = viewModelScope.launch {
             var finished = 0
             var failed = 0
-            val sessionKey = "music_batch_${System.currentTimeMillis()}"
-            DownloadSessionTracker.begin(sessionKey)
+            val warnings = mutableListOf<String>()
             try {
                 for (track in tracks) {
                     _ui.update {
@@ -303,7 +367,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         )
                     }
+                    val warning = StringBuilder()
                     val result = downloader.download(track, quality) { progress: MusicDownloadProgress ->
+                        if (progress.metadataWarning != null) {
+                            warning.setLength(0)
+                            warning.append(progress.metadataWarning)
+                        }
                         _ui.update {
                             it.copy(
                                 batch = it.batch.copy(
@@ -321,6 +390,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (result.isSuccess) {
                         finished++
+                        if (warning.isNotEmpty()) warnings += "《${track.name}》${warning}"
                         DownloadNotifier.complete(getApplication(), sessionKey, "已下载《${track.name}》")
                         _ui.update { it.copy(downloadedIds = it.downloadedIds + track.id) }
                     } else {
@@ -342,10 +412,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         running = false,
                         currentFraction = 0f,
                         speedText = "",
-                        message = if (failed == 0) {
-                            "已完成 $finished 首，元数据（封面 / 逐字歌词）已封装"
-                        } else {
-                            "完成 $finished 首，失败 $failed 首"
+                        message = buildString {
+                            if (failed == 0) {
+                                append("已完成 $finished 首，已封装封面与歌词")
+                            } else {
+                                append("完成 $finished 首，失败 $failed 首")
+                            }
+                            // 元数据没写进去时必须说出来，不能让用户以为封装成功。
+                            if (warnings.isNotEmpty()) {
+                                append("；")
+                                append(warnings.take(2).joinToString("；"))
+                                if (warnings.size > 2) append("；等 ${warnings.size} 首")
+                            }
                         },
                     )
                 )

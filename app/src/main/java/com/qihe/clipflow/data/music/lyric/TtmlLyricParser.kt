@@ -33,10 +33,12 @@ object TtmlLyricParser {
         val document = runCatching {
             val factory = DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = true
-                // 歌词来自网络，禁用外部实体避免 XXE。
+                isExpandEntityReferences = false
+                // 歌词来自网络，禁用 DTD 与外部实体，避免 XXE。
                 runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
                 runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
                 runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+                runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
             }
             factory.newDocumentBuilder()
                 .parse(ByteArrayInputStream(source.toByteArray(Charsets.UTF_8)))
@@ -67,7 +69,15 @@ object TtmlLyricParser {
             val backgroundWords = mutableListOf<LyricWord>()
 
             paragraph.childNodes.forEachChild { child ->
-                if (child !is Element) return@forEachChild
+                if (child !is Element) {
+                    // <p> 里可能有裸文本节点与 span 交错（部分生成器会这样写），
+                    // 直接忽略会丢字，这里按整段起始时间收进主歌词。
+                    val raw = child.textContent.orEmpty()
+                    if (raw.isNotBlank()) {
+                        mainWords += LyricWord(lineStart, lineEnd ?: lineStart, raw)
+                    }
+                    return@forEachChild
+                }
                 val role = child.ttmAttr("role")
                 when (role) {
                     ROLE_TRANSLATION -> translated = child.textContent.orEmpty().trim()
@@ -125,11 +135,12 @@ object TtmlLyricParser {
             }
             return
         }
+        val before = into.size
         element.childNodes.forEachChild { child ->
             if (child is Element) collectWords(child, into)
         }
-        // 自身有文字但子节点没覆盖（少见），按整段补上。
-        if (start != null && into.isEmpty()) {
+        // 自身有文字、但子节点没产出任何词（少见）：按整段补上。
+        if (start != null && into.size == before) {
             val text = element.textContent.orEmpty().trim()
             if (text.isNotEmpty()) into += LyricWord(start, end ?: start, text)
         }

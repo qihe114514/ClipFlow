@@ -133,9 +133,19 @@ data class MusicTrack(
     val audioUrl: String = "",
     /** 音质标签，用于展示与实际下载档位说明。 */
     val quality: MusicQuality = MusicQuality.STANDARD,
+    /** QQ 音乐的歌曲 mid；网易云为空。接口按 mid 而不是数字 id 查询。 */
+    val qqMid: String = "",
 ) {
     val subtitle: String get() = listOf(artists, album).filter { it.isNotBlank() }.joinToString(" · ")
-    val shareUrl: String get() = "https://music.163.com/song?id=$id"
+
+    val shareUrl: String
+        get() = when (platform) {
+            MusicPlatform.NETEASE -> "https://music.163.com/song?id=$id"
+            MusicPlatform.QQ -> "https://y.qq.com/n/ryqq/songDetail/$qqMid"
+        }
+
+    /** 列表/队列里的稳定唯一键：两个平台的 id 空间可能重叠。 */
+    val stableKey: String get() = "${platform.apiValue}:${if (qqMid.isNotBlank()) qqMid else id.toString()}"
 }
 
 /** 歌单/专辑的通用集合模型。 */
@@ -155,4 +165,9 @@ sealed interface MusicLink {
     data class Song(val id: Long) : MusicLink
     data class Playlist(val id: Long) : MusicLink
     data class Album(val id: Long) : MusicLink
+
+    // QQ 音乐：歌曲用字符 mid，歌单/专辑 id 也可能不是纯数字，所以独立成三种。
+    data class QqSong(val mid: String) : MusicLink
+    data class QqPlaylist(val id: String) : MusicLink
+    data class QqAlbum(val id: String) : MusicLink
 }

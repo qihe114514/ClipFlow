@@ -17,6 +17,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -28,8 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qihe.clipflow.data.api.model.ContentType
 import com.qihe.clipflow.data.repository.BilibiliVideoDetails
+import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.repository.PlatformMatcher
 import com.qihe.clipflow.data.repository.SupportedPlatform
+import com.qihe.clipflow.ui.components.TutorialOverlay
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.components.DownloadProgressDialog
 import com.qihe.clipflow.ui.components.GlassCard
@@ -41,6 +48,8 @@ import com.qihe.clipflow.ui.theme.BrandBlue
 import com.qihe.clipflow.ui.theme.DouyinAccent
 import com.qihe.clipflow.ui.theme.VideoTypeBadge
 import com.qihe.clipflow.ui.theme.XiaohongshuAccent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 视频解析统一入口：抖音 / 小红书 / B 站共用一个粘贴框，按链接自动识别平台。
@@ -57,10 +66,23 @@ fun VideoScreen(
     val detected = uiState.detectedPlatform ?: PlatformMatcher.detect(uiState.inputUrl)
     val accent = platformAccent(detected)
 
+    val context = LocalContext.current
+    val prefs = remember { AppPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val tutorialShown by produceState(initialValue = true) { prefs.tutorialShown.collect { value = it } }
+    var showTutorial by remember { mutableStateOf(false) }
+
     LaunchedEffect(sourceUrl) {
         viewModel.consumeSourceUrl(sourceUrl)?.let { url ->
             viewModel.onUrlChange(url)
             viewModel.parse()
+        }
+    }
+    // 首次解析成功后再引导：空页面上弹引导会挡住用户第一步操作。
+    LaunchedEffect(uiState.parseResult) {
+        if (uiState.parseResult != null && !tutorialShown) {
+            delay(600)
+            showTutorial = true
         }
     }
 
@@ -109,9 +131,19 @@ fun VideoScreen(
         DownloadProgressDialog(
             state = bilibiliDownload,
             onDismiss = viewModel::dismissBilibiliDownload,
-            onBackground = null,
+            // 与旧 B 站页一致：合成下载可以转后台，由全局下载药丸接管显示。
+            onBackground = { viewModel.backgroundBilibiliDownload() },
             onCancel = viewModel::cancelBilibiliDownload,
             mediaType = ContentType.VIDEO,
+        )
+    }
+
+    if (showTutorial) {
+        TutorialOverlay(
+            onDismiss = {
+                showTutorial = false
+                scope.launch { prefs.setTutorialShown(true) }
+            }
         )
     }
 }
