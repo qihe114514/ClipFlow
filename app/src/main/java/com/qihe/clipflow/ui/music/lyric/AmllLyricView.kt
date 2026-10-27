@@ -5,13 +5,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -122,6 +126,15 @@ fun AmllLyricView(
             items = lyric.lines,
             key = { index, line -> "$index-${line.startMs}" },
         ) { index, line ->
+            // AMLL 的间奏指示：与上一行间隔超过 5 秒时，中间留一行三点，
+            // 让用户知道这里是一段间奏而不是歌词丢失。
+            val previous = lyric.lines.getOrNull(index - 1)
+            if (previous != null && line.startMs - previous.endMs >= INTERLUDE_GAP_MS) {
+                InterludeDots(
+                    active = positionMs >= previous.endMs && positionMs < line.startMs,
+                    color = inactiveColor,
+                )
+            }
             LyricLineRow(
                 line = line,
                 isActive = index == activeIndex,
@@ -139,6 +152,40 @@ fun AmllLyricView(
 
 /** 当前行在视口中的目标高度比例。 */
 private const val LYRIC_ANCHOR_FRACTION = 0.22f
+
+/** 行间静默超过这个时长就认为是一段间奏，插入三点指示。 */
+private const val INTERLUDE_GAP_MS = 5_000L
+
+/**
+ * 间奏指示（AMLL 的 interlude dots）。
+ *
+ * 只在播放头落在这段静默里时高亮，其余时间保持低透明度，
+ * 避免整屏都是点点。
+ */
+@Composable
+private fun InterludeDots(active: Boolean, color: Color) {
+    val alpha by animateFloatAsState(
+        targetValue = if (active) 0.85f else 0.25f,
+        animationSpec = tween(300),
+        label = "interludeAlpha",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        repeat(3) { index ->
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(if (index == 1) 7.dp else 5.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(color.copy(alpha = alpha)),
+            )
+        }
+    }
+}
 
 /**
  * 当前行顶部应当在视口中的像素位置。
@@ -192,6 +239,8 @@ private fun LyricLineRow(
         else -> 18.sp
     }
     val emphasis = if (line.isDuet) duetColor else activeColor
+    // AMLL 规范：背景和声行比主行小一号并缩进，视觉上从属于上一行。
+    val backgroundIndent = if (line.isBackground) 14.dp else 0.dp
     val horizontalAlignment = when (textAlign) {
         TextAlign.Center -> Alignment.CenterHorizontally
         TextAlign.End -> Alignment.End
@@ -209,7 +258,11 @@ private fun LyricLineRow(
             }
             .then(if (blurRadius > 0f) Modifier.blur(blurRadius.dp) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 6.dp),
+            .padding(
+                start = backgroundIndent,
+                top = if (line.isBackground) 2.dp else 6.dp,
+                bottom = if (line.isBackground) 2.dp else 6.dp,
+            ),
         horizontalAlignment = horizontalAlignment,
     ) {
         KaraokeText(

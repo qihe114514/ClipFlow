@@ -185,14 +185,29 @@ class NeteaseApiClient(
      *
      * 只用 `/api/user/playlist`：它本身已同时返回自建与收藏歌单。
      * 之前额外请求的 `/api/user/subplaylist` 实测返回 404「接口未找到」。
+     *
+     * 接口用 `more` 标记是否还有下一页，所以必须翻页——只取第一页会让
+     * 歌单很多的账号看不到后面的列表。
      */
-    suspend fun userPlaylists(userId: Long, limit: Int = 100): Result<List<MusicCollection>> = io {
-        parsePlaylists(
-            getJson(
+    suspend fun userPlaylists(userId: Long, pageSize: Int = 100): Result<List<MusicCollection>> = io {
+        val collected = mutableListOf<MusicCollection>()
+        var offset = 0
+        var page = 0
+        // 上限 10 页（1000 个歌单）足以覆盖任何真实账号，同时防止接口
+        // 异常时 `more` 恒为 true 导致死循环。
+        while (page < MAX_PLAYLIST_PAGES) {
+            val json = getJson(
                 "/api/user/playlist",
-                mapOf("uid" to userId.toString(), "limit" to limit.toString(), "offset" to "0"),
+                mapOf("uid" to userId.toString(), "limit" to pageSize.toString(), "offset" to offset.toString()),
             )
-        ).filter { it.id > 0 }
+            val items = parsePlaylists(json)
+            collected += items
+            val more = json.get("more")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
+            if (!more || items.isEmpty()) break
+            offset += pageSize
+            page++
+        }
+        collected.distinctBy { it.id }.filter { it.id > 0 }
     }
 
     private fun parsePlaylists(json: JsonObject): List<MusicCollection> =
@@ -254,6 +269,9 @@ class NeteaseApiClient(
     private companion object {
         /** `/api/song/detail` 单次请求的 id 上限（实测 201，取 200 留余量）。 */
         const val SONG_DETAIL_BATCH = 200
+
+        /** 账号歌单最多翻 10 页（1000 个），防止 `more` 异常时死循环。 */
+        const val MAX_PLAYLIST_PAGES = 10
 
         const val BASE = "https://music.163.com"
         const val REFERER = "https://music.163.com/"

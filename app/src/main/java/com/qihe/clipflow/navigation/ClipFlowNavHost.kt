@@ -67,6 +67,9 @@ import kotlinx.coroutines.launch
 /** 迷你播放条与底栏之间的间隙：贴在一起会被读成同一条控件。 */
 private const val MINI_PLAYER_GAP_DP = 10
 
+/** 播放器展开/收起动画时长；迷你条的淡出必须与之一致。 */
+private const val PLAYER_EXPAND_MILLIS = 360
+
 @Composable
 fun ClipFlowNavHost() {
     val context = LocalContext.current
@@ -193,7 +196,7 @@ fun ClipFlowNavHost() {
     // 迷你条一侧的封面边放大边淡出，全屏一侧的封面从小尺寸淡入并放大到位。
     val expandProgress by animateFloatAsState(
         targetValue = if (showFullPlayer) 1f else 0f,
-        animationSpec = tween(360, easing = SecondaryPageEasing),
+        animationSpec = tween(PLAYER_EXPAND_MILLIS, easing = SecondaryPageEasing),
         label = "playerExpand",
     )
     val miniCoverScale = 1f + expandProgress * 1.8f
@@ -466,7 +469,9 @@ fun ClipFlowNavHost() {
         AnimatedVisibility(
             visible = playerState.hasTrack && !showFullPlayer,
             enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(160)),
+            // 退出时长要和展开动画（360ms）一致：否则封面放大到一半，
+            // 整条迷你卡就被移除了，看起来像闪一下。
+            exit = fadeOut(tween(PLAYER_EXPAND_MILLIS)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

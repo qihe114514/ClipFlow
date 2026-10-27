@@ -116,9 +116,12 @@ fun MusicPlayerScreen(
                 .blur(48.dp)
                 .background(Color.Black),
         )
+        // 深色遮罩随展开进度淡入：第一帧就铺满会让「卡片铺满屏幕」的观感消失，
+        // 变成单纯的整屏淡入。
         Box(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = reveal }
                 .background(
                     Brush.verticalGradient(
                         listOf(

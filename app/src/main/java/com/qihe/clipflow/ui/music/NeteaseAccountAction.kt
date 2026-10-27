@@ -82,7 +82,11 @@ fun NeteaseAccountAction() {
     if (showLogin) {
         NeteaseLoginDialog(
             viewModel = viewModel,
-            onDismiss = { showLogin = false },
+            onDismiss = {
+                showLogin = false
+                // 关闭弹窗要停掉扫码轮询，否则会在后台每 2 秒请求一次直到过期。
+                viewModel.cancelQrPolling()
+            },
             onLoggedIn = { showLogin = false },
         )
     }

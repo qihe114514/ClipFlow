@@ -588,8 +588,17 @@ private class QueueForwardingPlayer(
             .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         // 队列只有一首且不循环时，「上一首/下一首」没有落点，不该声明为可用，
         // 否则通知栏按钮可点但点了没反应。
-        if (!host.hasNext()) builder.remove(Player.COMMAND_SEEK_TO_NEXT)
-        if (!host.hasPrevious()) builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+        //
+        // 必须把 *_MEDIA_ITEM 变体一并移除：Media3 的会话把后者映射成通知栏的
+        // 上一首/下一首按钮，只移除非 MEDIA_ITEM 版本按钮仍然可点。
+        if (!host.hasNext()) {
+            builder.remove(Player.COMMAND_SEEK_TO_NEXT)
+            builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        }
+        if (!host.hasPrevious()) {
+            builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+            builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        }
         return builder.build()
     }
 

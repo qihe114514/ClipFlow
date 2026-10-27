@@ -73,8 +73,6 @@ data class MusicUiState(
 ) {
     val hasSelection: Boolean get() = selectedIds.isNotEmpty()
     val isLoggedIn: Boolean get() = account != null
-    val accountPlaylists: List<PlaylistCard> get() = playlists.filter { it.fromAccount }
-    val manualPlaylists: List<PlaylistCard> get() = playlists.filterNot { it.fromAccount }
 }
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,6 +93,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
     private var downloadJob: Job? = null
     private var qrPollJob: Job? = null
+    private var playlistJob: Job? = null
 
     /**
      * 一次性来源链接门控放在 ViewModel 里而不是 Composable 里。
@@ -437,18 +436,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun publishPlaylists() {
         _ui.update { state ->
+            // 账号歌单优先。手动添加的同一歌单必须过滤掉：
+            // 退出登录后手动加过自己的歌单、再登录时它会同时出现在两个来源里，
+            // 而卡片 key 是 playlist_<id>，重复 key 会让 LazyGrid 直接抛异常崩溃。
+            val accountIds = accountCollections.mapTo(HashSet()) { it.id }
+            val manual = manualCollections.values.filterNot { it.id in accountIds }
             state.copy(
                 playlists = accountCollections.map { PlaylistCard(it, fromAccount = true) } +
-                    manualCollections.values.map { PlaylistCard(it, fromAccount = false) },
+                    manual.map { PlaylistCard(it, fromAccount = false) },
             )
         }
     }
 
     fun refreshAccountPlaylists() {
         val account = _ui.value.account ?: return
+        // 同一时间只保留一次刷新：登录成功与 sessionFlow 会各触发一次，
+        // 并发请求同一接口会让 playlistsLoading 与列表状态互相覆盖。
+        playlistJob?.cancel()
         _ui.update { it.copy(playlistsLoading = true, playlistError = null) }
-        viewModelScope.launch {
-            repository.userPlaylists(account.userId).fold(
+        playlistJob = viewModelScope.launch {
+            val result = repository.userPlaylists(account.userId)
+            // 请求期间可能已经退出登录或换了账号，这时结果必须丢弃。
+            if (_ui.value.account?.userId != account.userId) return@launch
+            result.fold(
                 onSuccess = { collections ->
                     accountCollections = collections
                     _ui.update { it.copy(playlistsLoading = false) }
@@ -464,12 +474,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             )
             publishPlaylists()
         }
-    }
-
-    fun removePlaylist(card: PlaylistCard) {
-        if (card.fromAccount) return
-        manualCollections.remove(card.collection.id)
-        publishPlaylists()
     }
 
     // ==================== 登录 ====================
@@ -533,9 +537,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         cancelQrPolling()
+        // 在途的歌单请求要在登出后失效，否则它返回时会把账号歌单重新填回来。
+        playlistJob?.cancel()
+        playlistJob = null
         NeteaseSessionStore.clear()
         accountCollections = emptyList()
-        _ui.update { it.copy(account = null, playlistError = null) }
+        _ui.update { it.copy(account = null, playlistError = null, playlistsLoading = false) }
         publishPlaylists()
     }
 
@@ -701,10 +708,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissBatchMessage() {
         _ui.update { it.copy(batch = it.batch.copy(message = null)) }
-    }
-
-    fun dismissError() {
-        _ui.update { it.copy(error = null) }
     }
 
     private fun MusicUiState.selectedTracks(): List<MusicTrack> =

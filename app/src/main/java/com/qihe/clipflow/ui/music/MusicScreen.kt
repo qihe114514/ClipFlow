@@ -87,9 +87,14 @@ fun MusicScreen(
     val requestNotificationPermission = rememberNotificationPermissionRequest()
     var showLogin by remember { mutableStateOf(false) }
 
-    // 下载通知需要 POST_NOTIFICATIONS（Android 13+）；在首次下载前请求。
+    // 通知权限（Android 13+）同时影响下载进度通知与媒体通知。
+    // 只在下载时申请的话，从没下载过的用户永远看不到媒体通知，
+    // 锁屏/通知栏控制等于没有，所以首次播放时也要申请一次。
     LaunchedEffect(uiState.batch.running) {
         if (uiState.batch.running) requestNotificationPermission()
+    }
+    LaunchedEffect(playerState.hasTrack) {
+        if (playerState.hasTrack) requestNotificationPermission()
     }
 
     // 系统分享 / 历史记录带来的网易云链接：填进输入框并直接解析。
@@ -192,8 +197,16 @@ private fun PlaylistHome(
             }
         }
 
-        if (uiState.searching) {
-            item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { MusicLoadingCard() }
+        if (uiState.searching || uiState.playlistsLoading) {
+            item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                MusicLoadingCard(
+                    text = if (uiState.playlistsLoading && !uiState.searching) {
+                        "正在获取账号歌单..."
+                    } else {
+                        "正在获取音乐数据..."
+                    }
+                )
+            }
         }
 
         uiState.error?.let { message ->
@@ -810,7 +823,7 @@ private fun BatchProgressCard(
 }
 
 @Composable
-private fun MusicLoadingCard() {
+private fun MusicLoadingCard(text: String = "正在获取音乐数据...") {
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(
@@ -820,7 +833,7 @@ private fun MusicLoadingCard() {
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "正在获取音乐数据...",
+                text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

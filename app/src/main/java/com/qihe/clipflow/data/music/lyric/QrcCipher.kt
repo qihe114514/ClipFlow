@@ -91,13 +91,17 @@ object QrcCipher {
             inflater.setInput(data)
             val output = java.io.ByteArrayOutputStream(data.size * 4 + 256)
             val buffer = ByteArray(8 * 1024)
+            var idleRounds = 0
             while (!inflater.finished()) {
                 val length = inflater.inflate(buffer)
                 if (length == 0) {
-                    // 输入已耗尽但还没结束：数据不完整，直接判失败。
+                    // 输入耗尽或需要字典说明数据不完整；连续空转也直接放弃，
+                    // 否则遇到畸形数据会在这里无限循环。
                     if (inflater.needsInput() || inflater.needsDictionary()) break
+                    if (++idleRounds >= 3) break
                     continue
                 }
+                idleRounds = 0
                 output.write(buffer, 0, length)
             }
             val bytes = output.toByteArray()
