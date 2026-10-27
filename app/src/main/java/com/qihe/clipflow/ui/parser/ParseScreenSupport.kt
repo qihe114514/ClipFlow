@@ -78,27 +78,26 @@ class ParseScreenSupport(
         rawInput: String,
         route: DouyinParseRoute = DouyinParseRoute.PRIMARY
     ): Result<ParseResult> {
-        val target = platform
-        return if (target != null) {
-            parseRepository.parse(target, rawInput, route)
-        } else {
-            parseRepository.parseAuto(rawInput).map { it.result }
-        }
+        val target = platform ?: PlatformMatcher.detect(rawInput) ?: return Result.failure(
+            ParseException(ParseFailure(ParseErrorKind.INVALID_INPUT))
+        )
+        return parseRepository.parse(target, rawInput, route)
     }
 
-    /** 自动识别入口：返回命中的平台，便于把历史记录写到正确的 platform 键上。 */
-    suspend fun parseDetected(rawInput: String): Result<DetectedParse> {
+    /**
+     * 自动识别入口：返回命中的平台，便于把历史记录写到正确的 platform 键上。
+     * [route] 只对抖音有意义（主线路 / 备用线路），其它平台会忽略。
+     */
+    suspend fun parseDetected(
+        rawInput: String,
+        route: DouyinParseRoute = DouyinParseRoute.PRIMARY,
+    ): Result<DetectedParse> {
         val target = platform
-        if (target != null) {
-            val normalized = parseRepository.normalize(target, rawInput)
-            return parseRepository.parse(target, normalized)
-                .map { DetectedParse(target, normalized, it) }
-        }
-        val detected = PlatformMatcher.detect(rawInput)
+            ?: PlatformMatcher.detect(rawInput)
             ?: return Result.failure(ParseException(ParseFailure(ParseErrorKind.INVALID_INPUT)))
-        val normalized = parseRepository.normalize(detected, rawInput)
-        return parseRepository.parse(detected, normalized)
-            .map { DetectedParse(detected, normalized, it) }
+        val normalized = parseRepository.normalize(target, rawInput)
+        return parseRepository.parse(target, normalized, route)
+            .map { DetectedParse(target, normalized, it) }
     }
 
     suspend fun saveHistory(

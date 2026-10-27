@@ -1,7 +1,6 @@
 package com.qihe.clipflow.ui.music
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,12 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -34,9 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +46,6 @@ import coil.compose.AsyncImage
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import com.qihe.clipflow.data.music.MusicCollection
-import com.qihe.clipflow.data.music.MusicQuality
 import com.qihe.clipflow.data.music.MusicTrack
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
@@ -60,6 +54,7 @@ import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.components.GlassTextField
 import com.qihe.clipflow.ui.components.rememberNotificationPermissionRequest
+import com.qihe.clipflow.ui.parser.OneShotSourceUrl
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 
@@ -86,11 +81,14 @@ fun MusicScreen(
     }
 
     // 系统分享进来的网易云链接：填进输入框并直接解析。
+    // 用一次性门控记住已处理的链接：sourceUrl 在离开/回到本页时会从 null 变回同一值，
+    // 没有门控就会重放 submit()，把用户当前的搜索结果冲掉。
+    val sourceUrlGate = remember { OneShotSourceUrl() }
     LaunchedEffect(sourceUrl) {
-        val url = sourceUrl?.trim().orEmpty()
-        if (url.isEmpty()) return@LaunchedEffect
-        viewModel.onInputChange(url)
-        viewModel.submit()
+        sourceUrlGate.consume(sourceUrl)?.let { url ->
+            viewModel.onInputChange(url)
+            viewModel.submit()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {

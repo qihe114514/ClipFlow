@@ -185,7 +185,8 @@ open class PlatformParseViewModel(
                 )
             }
 
-            val result = parseSupport.parseDetected(rawInput)
+            // 抖音的「线路 2」必须真的走到备用解析器，否则 UI 显示线路 2 但结果仍来自线路 1。
+            val result = parseSupport.parseDetected(rawInput, route)
             if (requestId != parseRequestId) return@launch
 
             result.fold(

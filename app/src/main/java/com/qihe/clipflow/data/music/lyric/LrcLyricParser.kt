@@ -14,8 +14,9 @@ object LrcLyricParser {
     private val metaPattern = Regex("""^\[(ti|ar|al|by|offset|length|kana):(.*)]$""", RegexOption.IGNORE_CASE)
     private val offsetPattern = Regex("""^\[offset:\s*([+-]?\d+)]$""", RegexOption.IGNORE_CASE)
 
-    private val timeTagPattern = Regex("""\[(\d{1,2}):(\d{1,2})[.:](\d{1,3})]""")
-    private val a2TagPattern = Regex("""<(\d{1,2}):(\d{1,2})[.:](\d{1,3})>""")
+    // 小数部分可选：`[01:23]歌词` 也是合法的 LRC 行。
+    private val timeTagPattern = Regex("""\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+    private val a2TagPattern = Regex("""<(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
     private val yrcLinePattern = Regex("""^\[(\d+),(\d+)](.*)$""")
     private val yrcWordPattern = Regex("""\((\d+),(\d+),\d+\)""")
 
@@ -186,6 +187,7 @@ object LrcLyricParser {
         val seconds = groupValues[2].toLongOrNull() ?: 0L
         val fractionRaw = groupValues[3]
         val fraction = when (fractionRaw.length) {
+            0 -> 0L
             1 -> fractionRaw.toLongOrNull()?.times(100) ?: 0L
             2 -> fractionRaw.toLongOrNull()?.times(10) ?: 0L
             else -> fractionRaw.take(3).toLongOrNull() ?: 0L

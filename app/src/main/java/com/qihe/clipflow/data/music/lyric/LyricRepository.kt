@@ -6,19 +6,7 @@ import com.qihe.clipflow.util.AppHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import java.io.IOException
 
-/** AMLL TTML 词库返回结构（https://api.amll.dev/v1/lyrics/get）。 */
-private data class TtmlEnvelope(
-    val status: Int = 0,
-    val data: TtmlPayload? = null,
-)
-
-private data class TtmlPayload(
-    val lyrics: String? = null,
-    val musicNames: List<String>? = null,
-    val artistNames: List<String>? = null,
-)
 
 /**
  * 逐字歌词获取链：
@@ -81,23 +69,6 @@ class LyricRepository(
         }
     }.getOrNull()
 
-    /** 单独取 TTML 原文，供导出 .lrc/.ttml 文件时使用。 */
-    suspend fun fetchTtmlRaw(songId: Long): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder()
-                .url("$TTML_BASE?ncmMusicId=$songId")
-                .get()
-                .addHeader("User-Agent", "ClipFlow/Android")
-                .build()
-            AppHttp.shared.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching null
-                val body = response.body?.string().orEmpty()
-                val parsed = gson.fromJson(body, JsonObject::class.java)
-                if (parsed?.get("status")?.asInt != 200) return@runCatching null
-                parsed.getAsJsonObject("data")?.get("lyrics")?.asString
-            }
-        }.getOrNull()
-    }
 }
 
 /**
@@ -169,8 +140,14 @@ object LyricSerializer {
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
         val centis = (clamped % 1000) / 10
-        return "%02d:%02d.%02d".format(minutes, seconds, centis)
+        // 必须固定 locale：某些语言的数字不是 ASCII，会让 LRC 时间戳失效。
+        return String.format(
+            java.util.Locale.US,
+            "%02d:%02d.%02d",
+            minutes,
+            seconds,
+            centis,
+        )
     }
 }
 
-class LyricException(message: String) : IOException(message)

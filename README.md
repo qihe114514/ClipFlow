@@ -5,7 +5,7 @@
 复制任意链接粘贴到 ClipFlow：抖音 / 小红书 / B 站自动识别平台，网易云歌曲、歌单、专辑可批量下载并自动封装封面与逐字歌词。界面基于 Jetpack Compose 与液态玻璃效果构建，支持壁纸动态取色、底栏拖动排序和 Android 预测性返回。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.3.1-6B9DFC" alt="版本 4.3.1" />
+  <img src="https://img.shields.io/badge/version-4.3.2-6B9DFC" alt="版本 4.3.2" />
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84" alt="Android 10+" />
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="GPLv3" />
 </p>
@@ -32,7 +32,7 @@
 
 [下载最新版 APK](https://github.com/qihe114514/ClipFlow/releases/latest) · [查看所有版本](https://github.com/qihe114514/ClipFlow/releases)
 
-当前构建：**v4.3.1**（versionCode **98**）· 最低支持：**Android 10（API 29）** · 目标 SDK：**API 37**
+当前构建：**v4.3.2**（versionCode **99**）· 最低支持：**Android 10（API 29）** · 目标 SDK：**API 37**
 
 Releases 页面上的可下载版本以实际发布记录为准；README 与 `RELEASE_NOTES_v*.md` 描述的是仓库当前构建。
 
@@ -55,7 +55,7 @@ Releases 页面上的可下载版本以实际发布记录为准；README 与 `RE
 - **三种输入**：歌名 / 歌手搜索，粘贴网易云歌曲、歌单、专辑链接，或直接输入歌曲 id；`163cn.tv` 分享短链会自动跟随跳转。
 - **批量下载**：歌单和专辑支持全选、加入播放队列、一键下载全部，界面显示整批进度、当前曲目、速度与失败数。
 - **元数据封装**：下载完成后写入 ID3v2.3 标签（标题、艺术家、专辑、封面、歌词）。封面 MIME 按图片魔数判断而不是按 URL 后缀，避免网易云返回 PNG 而标签写成 JPEG 导致封面不显示；同时在音频同目录写同名 `.lrc`，并向系统媒体库写入标题与艺术家。
-- **逐字歌词**：三级回退——AMLL TTML 词库（CC0 数据）→ 网易云 klyric（YRC 逐字）→ 普通 LRC 并合并翻译 / 音译。输出为增强型 A2 LRC，主流播放器可直接识别逐字时间轴。
+- **逐字歌词**：三级回退——AMLL TTML 词库（CC0 数据）→ 网易云 klyric（YRC 逐字）→ 普通 LRC 并合并翻译 / 音译。边车 `.lrc` 输出逐字内联时间戳（每字前一个时间戳）；写进音频 USLT 标签的是纯行级 LRC，因为不少播放器会把 `<...>` 逐字标签当成歌词文字显示。
 - **音源说明**：接口提供网易云标准音质（约 128K），不提供无损；无版权曲目会被网易云 302 到 404，应用会提前识别并提示「这首歌暂无可用音源」。
 
 ### 应用内播放器

@@ -127,9 +127,14 @@ class QqMusicRepository(
     }.getOrNull()
 }
 
+/**
+ * QQ 曲目在本地用负 id 区间表示。
+ *
+ * UI 里所有的选中/已下载集合都是 `Set<Long>`，两个平台若共用正整数 id 空间会互相串。
+ * 网易云的真实 id 恒为正数，所以 QQ 统一映射到负数，天然不冲突。
+ */
 internal fun QqSongBrief.toTrack(): MusicTrack = MusicTrack(
-    // 数字 id 只用于「已下载」集合之类的本地标记，mid 才是接口主键。
-    id = id.hashCode().toLong().let { if (it < 0) -it else it },
+    id = -(id.hashCode().toLong().let { if (it < 0) -it else it }.coerceAtLeast(1L)),
     qqMid = id,
     name = displayName,
     artists = displayArtists,

@@ -72,8 +72,9 @@ object TtmlLyricParser {
                 if (child !is Element) {
                     // <p> 里可能有裸文本节点与 span 交错（部分生成器会这样写），
                     // 直接忽略会丢字，这里按整段起始时间收进主歌词。
-                    val raw = child.textContent.orEmpty()
-                    if (raw.isNotBlank()) {
+                    // 必须 trim：缩进换行会让字幕里出现多余空白。
+                    val raw = child.textContent.orEmpty().trim()
+                    if (raw.isNotEmpty()) {
                         mainWords += LyricWord(lineStart, lineEnd ?: lineStart, raw)
                     }
                     return@forEachChild

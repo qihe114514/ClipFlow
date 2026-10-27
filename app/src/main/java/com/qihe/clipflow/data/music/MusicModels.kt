@@ -144,7 +144,11 @@ data class MusicTrack(
             MusicPlatform.QQ -> "https://y.qq.com/n/ryqq/songDetail/$qqMid"
         }
 
-    /** 列表/队列里的稳定唯一键：两个平台的 id 空间可能重叠。 */
+    /**
+     * 列表/队列里的稳定唯一键。
+     * 网易云为正 id，QQ 曲目在本地映射为负 id（见 QqSongBrief.toTrack），
+     * 两者不重叠，因此 `id` 本身已可安全用于选中集合与 LazyColumn key。
+     */
     val stableKey: String get() = "${platform.apiValue}:${if (qqMid.isNotBlank()) qqMid else id.toString()}"
 }
 

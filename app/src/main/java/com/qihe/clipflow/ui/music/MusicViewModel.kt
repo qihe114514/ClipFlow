@@ -126,7 +126,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     /** QQ 音乐单曲：上游接口不稳定，失败时说明是平台侧问题。 */
     private fun loadQqSong(mid: String) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
+        _ui.update {
+            it.copy(
+                searching = true,
+                error = null,
+                selectedIds = emptySet(),
+                // 新请求开始时清掉旧列表，否则加载期间会显示上一批结果并可被批量下载。
+                results = emptyList(),
+                collection = null,
+            )
+        }
         searchJob = viewModelScope.launch {
             qqRepository.songDetail(mid).fold(
                 onSuccess = { track ->
@@ -176,7 +185,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadSongById(songId: Long) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
+        _ui.update {
+            it.copy(
+                searching = true,
+                error = null,
+                selectedIds = emptySet(),
+                // 新请求开始时清掉旧列表，否则加载期间会显示上一批结果并可被批量下载。
+                results = emptyList(),
+                collection = null,
+            )
+        }
         searchJob = viewModelScope.launch {
             repository.songDetail(songId).fold(
                 onSuccess = { track ->
@@ -191,7 +209,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadPlaylist(playlistId: Long) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
+        _ui.update {
+            it.copy(
+                searching = true,
+                error = null,
+                selectedIds = emptySet(),
+                // 新请求开始时清掉旧列表，否则加载期间会显示上一批结果并可被批量下载。
+                results = emptyList(),
+                collection = null,
+            )
+        }
         searchJob = viewModelScope.launch {
             repository.playlist(playlistId).fold(
                 onSuccess = { collection ->
@@ -213,7 +240,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadAlbum(albumId: Long) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
+        _ui.update {
+            it.copy(
+                searching = true,
+                error = null,
+                selectedIds = emptySet(),
+                // 新请求开始时清掉旧列表，否则加载期间会显示上一批结果并可被批量下载。
+                results = emptyList(),
+                collection = null,
+            )
+        }
         searchJob = viewModelScope.launch {
             repository.album(albumId).fold(
                 onSuccess = { collection ->
@@ -241,7 +277,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun resolveShortLinkAndLoad(input: String) {
         searchJob?.cancel()
-        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet()) }
+        _ui.update {
+            it.copy(
+                searching = true,
+                error = null,
+                selectedIds = emptySet(),
+                // 新请求开始时清掉旧列表，否则加载期间会显示上一批结果并可被批量下载。
+                results = emptyList(),
+                collection = null,
+            )
+        }
         searchJob = viewModelScope.launch {
             val raw = MusicLinkParser.shortLinkUrl(input) ?: input
             val resolved = withContext(Dispatchers.IO) {
@@ -404,8 +449,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } finally {
                 DownloadSessionTracker.finish(sessionKey)
+                // 放在 finally 里：取消批处理时也要撤掉通知，不能留下一条僵尸通知。
+                DownloadNotifier.cancel(getApplication(), sessionKey)
             }
-            DownloadNotifier.cancel(getApplication(), sessionKey)
             _ui.update {
                 it.copy(
                     batch = it.batch.copy(
@@ -413,12 +459,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         currentFraction = 0f,
                         speedText = "",
                         message = buildString {
-                            if (failed == 0) {
+                            // 有封装失败时不能先说「已封装」，否则同一句里自相矛盾。
+                            if (failed > 0) {
+                                append("完成 $finished 首，失败 $failed 首")
+                            } else if (warnings.isEmpty()) {
                                 append("已完成 $finished 首，已封装封面与歌词")
                             } else {
-                                append("完成 $finished 首，失败 $failed 首")
+                                append("已完成 $finished 首")
                             }
-                            // 元数据没写进去时必须说出来，不能让用户以为封装成功。
                             if (warnings.isNotEmpty()) {
                                 append("；")
                                 append(warnings.take(2).joinToString("；"))

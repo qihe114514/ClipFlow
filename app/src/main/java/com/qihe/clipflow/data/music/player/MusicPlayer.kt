@@ -6,6 +6,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.qihe.clipflow.data.music.MusicPlatform
 import com.qihe.clipflow.data.music.MusicRepository
 import com.qihe.clipflow.data.music.MusicTrack
 import com.qihe.clipflow.data.music.ResolvedStream
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 enum class RepeatMode { OFF, ALL, ONE }
 
@@ -262,10 +264,14 @@ class MusicPlayer(private val context: Context) {
 
         prepareJob = scope.launch {
             val resolved = withContext(Dispatchers.IO) {
-                if (track.audioUrl.isNotBlank()) {
-                    Result.success(ResolvedStream(url = track.audioUrl))
-                } else {
-                    repository.songUrls(track.id).fold(
+                when {
+                    track.audioUrl.isNotBlank() ->
+                        Result.success(ResolvedStream(url = track.audioUrl))
+                    // QQ 音乐的 id 是本地哈希，绝不能拿去查网易云接口，
+                    // 否则会播到一首完全无关的歌。上游暂不可用时明确报错。
+                    track.platform != MusicPlatform.NETEASE ->
+                        Result.failure(IOException("QQ 音乐播放暂不可用，请使用网易云曲目"))
+                    else -> repository.songUrls(track.id).fold(
                         onSuccess = { urls ->
                             repository.resolveStreamUrl(urls.first().url.orEmpty())
                         },
@@ -274,7 +280,7 @@ class MusicPlayer(private val context: Context) {
                 }
             }
             // 解析期间用户可能已经切歌。
-            if (_state.value.current?.id != track.id) return@launch
+            if (_state.value.current?.stableKey != track.stableKey) return@launch
 
             resolved.fold(
                 onSuccess = { stream ->
@@ -309,6 +315,11 @@ class MusicPlayer(private val context: Context) {
     private fun loadLyric(track: MusicTrack) {
         lyricJob?.cancel()
         _state.update { it.copy(lyricLoading = true, lyric = LyricDocument.EMPTY, activeLineIndex = -1) }
+        // 歌词同样只能查网易云；QQ 曲目的 id 无意义，不查。
+        if (track.platform != MusicPlatform.NETEASE) {
+            _state.update { it.copy(lyricLoading = false) }
+            return
+        }
         lyricJob = scope.launch {
             val lyric = withContext(Dispatchers.IO) {
                 val netease = repository.lyric(track.id).getOrNull()

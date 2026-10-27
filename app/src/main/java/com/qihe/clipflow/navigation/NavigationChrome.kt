@@ -101,11 +101,12 @@ fun ClipFlowTopBar(
             }
         },
         actions = {
+            // B 站账号入口常驻在右上角：视频解析合并后不再有独立的 B 站页，
+            // 但登录态是 B 站解析的前置条件。用户明确要求这个图标「一直保留」，
+            // 所以二级页面也显示，只是让出设置按钮的位置。
+            BilibiliAccountAction()
+            Spacer(Modifier.width(8.dp))
             if (!isDetailPage) {
-                // B 站账号入口常驻：视频解析合并后不再有独立的 B 站页，
-                // 但登录态仍然是 B 站高清解析的前置条件，所以固定在顶栏。
-                BilibiliAccountAction()
-                Spacer(Modifier.width(8.dp))
                 GlassIconButton(
                     icon = ClipFlowIcons.History,
                     contentDescription = "历史",
@@ -116,9 +117,9 @@ fun ClipFlowTopBar(
                     icon = ClipFlowIcons.Settings,
                     contentDescription = "设置",
                     onClick = { navController.navigate(Screen.Settings.route) },
-                    modifier = Modifier.padding(end = 12.dp),
                 )
             }
+            Spacer(Modifier.width(12.dp))
         },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
             containerColor = Color.Transparent,

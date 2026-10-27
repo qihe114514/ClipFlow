@@ -2,6 +2,7 @@ package com.qihe.clipflow.data.music.download
 
 import android.content.Context
 import com.qihe.clipflow.data.api.model.ContentType
+import com.qihe.clipflow.data.music.MusicPlatform
 import com.qihe.clipflow.data.music.MusicQuality
 import com.qihe.clipflow.data.music.MusicRepository
 import com.qihe.clipflow.data.music.MusicTrack
@@ -14,13 +15,13 @@ import com.qihe.clipflow.data.preferences.MediaDestinationKind
 import com.qihe.clipflow.data.preferences.destinationFlowOf
 import com.qihe.clipflow.util.DownloadManager
 import com.qihe.clipflow.util.DownloadProgress
-import com.qihe.clipflow.util.DownloadState
 import com.qihe.clipflow.util.MediaStoreHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 
 /** 单曲下载的阶段，进度条按阶段加权合成。 */
 enum class MusicDownloadPhase { PREPARING, AUDIO, LYRIC, COVER, TAGGING, SAVING, DONE }
@@ -72,6 +73,14 @@ class MusicDownloader(
         try {
             emit(current.copy(phase = MusicDownloadPhase.PREPARING, fraction = 0.02f))
 
+            // QQ 音乐的 id 是本地哈希，不能拿它去查网易云接口，
+            // 否则会下载到一首完全无关的歌。上游可用前直接拒绝。
+            if (track.platform != MusicPlatform.NETEASE && track.audioUrl.isBlank()) {
+                val error = IOException("QQ 音乐下载暂不可用，请使用网易云曲目")
+                emit(current.copy(error = error.message))
+                return@withContext Result.failure(error)
+            }
+
             // 1) 直链
             val stream = if (track.audioUrl.isNotBlank()) {
                 ResolvedStream(url = track.audioUrl)
@@ -88,7 +97,8 @@ class MusicDownloader(
             }
 
             // 2) 音频本体（占总进度 0~70%）
-            val fileName = safeFileName(track) + ".mp3"
+            // 扩展名跟随实际 MIME：把非 MP3 存成 .mp3 会让 ID3 写入失败，也会误导播放器。
+            val fileName = safeFileName(track) + AudioFileExtensions.of(stream.mimeType)
             val audioFile = downloadManager.downloadWithProgress(stream.url, fileName, onProgress = { state ->
                 if (state.error == null) {
                     emit(
@@ -241,13 +251,19 @@ class MusicDownloader(
                     val collection = android.provider.MediaStore.Files
                         .getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
                     val uri = resolver.insert(collection, values) ?: return@runCatching false
-                    resolver.openOutputStream(uri)?.use { output ->
-                        output.write(lrc.toByteArray(Charsets.UTF_8))
-                    } ?: return@runCatching false
-                    values.clear()
-                    values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
-                    true
+                    try {
+                        val output = resolver.openOutputStream(uri)
+                            ?: return@runCatching false
+                        output.use { stream -> stream.write(lrc.toByteArray(Charsets.UTF_8)) }
+                        values.clear()
+                        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                        true
+                    } catch (e: Exception) {
+                        // 写失败要删掉 pending 行，否则媒体库里会留下一条 0 字节条目。
+                        runCatching { resolver.delete(uri, null, null) }
+                        false
+                    }
                 }
             }.getOrDefault(false)
         }
@@ -258,5 +274,23 @@ class MusicDownloader(
             .joinToString(" - ")
             .ifBlank { "ClipFlow_music_${track.id}" }
         return raw.replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
+    }
+
+}
+
+/** 音频 MIME → 文件扩展名。抽成 object 以便脱离 Context 单测。 */
+object AudioFileExtensions {
+    /**
+     * ID3 只能写 MP3，所以这里不做「都当 mp3」的偷懒处理：
+     * 非 MPEG 的音源保留自己的扩展名，封装阶段会如实报告标签未写入。
+     */
+    fun of(mimeType: String): String = when {
+        mimeType.contains("mpeg", ignoreCase = true) || mimeType.contains("mp3", ignoreCase = true) -> ".mp3"
+        mimeType.contains("mp4", ignoreCase = true) || mimeType.contains("m4a", ignoreCase = true) -> ".m4a"
+        mimeType.contains("flac", ignoreCase = true) -> ".flac"
+        mimeType.contains("ogg", ignoreCase = true) -> ".ogg"
+        mimeType.contains("wav", ignoreCase = true) -> ".wav"
+        mimeType.contains("aac", ignoreCase = true) -> ".aac"
+        else -> ".mp3"
     }
 }

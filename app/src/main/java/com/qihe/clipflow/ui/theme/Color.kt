@@ -25,4 +25,4 @@ val LiveTypeBadge = Color(0xFFE040FB)
 
 // 音乐平台色（网易云红 / 通用音乐品红）
 val NeteaseAccent = Color(0xFFE23A34)
-val MusicAccent = Color(0xFFFA2C56)
+

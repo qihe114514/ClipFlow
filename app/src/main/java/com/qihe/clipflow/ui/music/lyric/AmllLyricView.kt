@@ -20,14 +20,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -82,21 +86,26 @@ fun AmllLyricView(
     val listState = rememberLazyListState()
     val activeIndex = remember(lyric, positionMs) { lyric.findLineIndexAt(positionMs) }
     val density = LocalDensity.current
-    // LazyColumn 的 scrollOffset 单位是像素，把设计稿的 dp 偏移换算成 px。
-    val scrollOffsetPx = with(density) { LYRIC_ANCHOR_OFFSET_DP.dp.roundToPx() }
+    // 当前行停在视口约 22% 高度处：上方留出「刚唱过」的上下文，下方给后续歌词。
+    // 用布局高度推算，而不是写死一个与 contentPadding 无关的常量。
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
+    val anchorOffsetPx = with(density) {
+        (viewportHeightPx * LYRIC_ANCHOR_FRACTION).toInt()
+    }
 
-    LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0) {
+    LaunchedEffect(activeIndex, anchorOffsetPx) {
+        if (activeIndex >= 0 && anchorOffsetPx > 0) {
             runCatching {
-                // 当前行顶到视口偏上位置，给后续歌词留出阅读空间。
-                listState.animateScrollToItem(index = activeIndex, scrollOffset = -scrollOffsetPx)
+                listState.animateScrollToItem(index = activeIndex, scrollOffset = anchorOffsetPx)
             }
         }
     }
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { viewportHeightPx = it.height },
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -118,7 +127,8 @@ fun AmllLyricView(
     }
 }
 
-private const val LYRIC_ANCHOR_OFFSET_DP = 170
+/** 当前行在视口中的目标高度比例。 */
+private const val LYRIC_ANCHOR_FRACTION = 0.22f
 
 @Composable
 private fun LyricLineRow(
@@ -275,8 +285,7 @@ private fun KaraokeText(
         val widths = line.words.map { word ->
             measurer.measure(word.text.ifEmpty { " " }, baseStyle).size.width.toFloat()
         }
-        val total = widths.sum().coerceAtLeast(1f)
-        WordLayout(widths = widths, totalWidth = total)
+        WordLayout(widths = widths, totalWidth = widths.sum().coerceAtLeast(1f))
     }
 
     val stops = remember(line, positionMs, layout, activeColor, inactiveColor) {
@@ -303,12 +312,30 @@ private fun KaraokeText(
         }
     }
 
-    Text(
-        text = annotated,
-        style = baseStyle,
-        modifier = Modifier.wrapContentWidth(),
-        textAlign = textAlign,
-    )
+    // 逐字渐变只在「单行不换行」时成立：一旦文本折行，brush 会在每个视觉行
+    // 从 x=0 重新铺开，按整行宽度算出的 stop 就会错位。
+    // 因此先量一次整行，超宽就退回整行线性渐变 + 单色高亮。
+    val availableWidth = with(LocalDensity.current) {
+        (LocalConfiguration.current.screenWidthDp.dp - 56.dp).toPx()
+    }
+    val singleLine = layout.totalWidth <= availableWidth
+
+    if (singleLine) {
+        Text(
+            text = annotated,
+            style = baseStyle,
+            modifier = Modifier.wrapContentWidth(),
+            textAlign = textAlign,
+        )
+    } else {
+        Text(
+            text = line.text.ifBlank { " " },
+            style = baseStyle,
+            color = lerpColor(inactiveColor, activeColor, lineProgress(line, positionMs)),
+            modifier = Modifier.wrapContentWidth(),
+            textAlign = textAlign,
+        )
+    }
 }
 
 internal data class WordLayout(val widths: List<Float>, val totalWidth: Float)
