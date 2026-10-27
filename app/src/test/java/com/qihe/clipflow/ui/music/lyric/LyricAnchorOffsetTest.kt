@@ -5,54 +5,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 滚动锚点的符号在前两轮评审里都写反过，这里用公式把它钉住。
+ * 当前行在视口中的目标位置。
  *
- * 语义：不滚动时当前行顶部在 contentPadding.top；scrollOffset 为正表示继续往上推。
- * 所以 顶部位置 = contentTop - scrollOffset，要让它等于 0.22 * 视口高。
+ * 滚动实现改成「先滚到目标行、读回真实 offset、再用 scrollBy 修正」的闭环，
+ * 不再依赖对 Compose scrollOffset 正负号的假设（前两轮评审都在这里出错）。
+ * 这里只钉住目标位置本身。
  */
 class LyricAnchorOffsetTest {
 
-    private val viewport = 2000
-
     @Test
-    fun offsetIsNegativeWhenContentPaddingIsSmall() {
-        // 播放器里 contentPadding 只有 80dp 左右，远小于 22% 视口：
-        // 必须传负偏移（把行往下推），否则会被推到视口顶部之外。
-        val offset = lyricAnchorScrollOffset(contentTopPx = 200f, viewportHeightPx = viewport)
-
-        assertTrue("offset 应为负值，实际 $offset", offset < 0)
+    fun targetIsAFifthOfTheViewport() {
+        assertEquals(440, lyricAnchorTargetOffset(2000))
+        assertEquals(220, lyricAnchorTargetOffset(1000))
     }
 
     @Test
-    fun resultingTopPositionMatchesTargetFraction() {
-        val contentTop = 200f
-        val offset = lyricAnchorScrollOffset(contentTop, viewport)
-        val resultingTop = contentTop - offset
+    fun targetStaysInsideViewportForTallScreens() {
+        val target = lyricAnchorTargetOffset(3000)
 
-        // 允许 1px 的取整误差。
-        assertEquals(viewport * 0.22f, resultingTop, 1.5f)
+        assertTrue(target in 0..3000)
+        assertEquals(660, target)
     }
 
     @Test
-    fun largeContentPaddingCanProducePositiveOffset() {
-        // 歌词页 contentPadding 140dp，在矮屏上可能大于 22% 视口，此时需要正偏移。
-        val offset = lyricAnchorScrollOffset(contentTopPx = 900f, viewportHeightPx = 2000)
-        val resultingTop = 900f - offset
-
-        assertEquals(440f, resultingTop, 1.5f)
-        assertTrue(offset > 0)
+    fun zeroViewportReturnsZero() {
+        assertEquals(0, lyricAnchorTargetOffset(0))
+        assertEquals(0, lyricAnchorTargetOffset(-100))
     }
 
     @Test
-    fun zeroViewportReturnsZeroToAvoidDivisionByNothing() {
-        assertEquals(0, lyricAnchorScrollOffset(contentTopPx = 100f, viewportHeightPx = 0))
-    }
-
-    @Test
-    fun largerViewportPushesFurtherUp() {
-        val small = lyricAnchorScrollOffset(200f, 1000)
-        val large = lyricAnchorScrollOffset(200f, 3000)
-
-        assertTrue("视口越高，需要往上推得越多", large < small)
+    fun targetGrowsWithViewport() {
+        assertTrue(lyricAnchorTargetOffset(3000) > lyricAnchorTargetOffset(1000))
     }
 }

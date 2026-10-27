@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,18 +86,25 @@ fun AmllLyricView(
 
     val listState = rememberLazyListState()
     val activeIndex = remember(lyric, positionMs) { lyric.findLineIndexAt(positionMs) }
-    val density = LocalDensity.current
     var viewportHeightPx by remember { mutableIntStateOf(0) }
-    val contentTopPx = with(density) { contentPadding.calculateTopPadding().toPx() }
-    val anchorOffsetPx = lyricAnchorScrollOffset(
-        contentTopPx = contentTopPx,
-        viewportHeightPx = viewportHeightPx,
-    )
 
-    LaunchedEffect(activeIndex, anchorOffsetPx, viewportHeightPx) {
-        if (activeIndex >= 0 && viewportHeightPx > 0) {
-            // 协程取消是正常行为，直接让它传播。
-            listState.animateScrollToItem(index = activeIndex, scrollOffset = anchorOffsetPx)
+    LaunchedEffect(activeIndex, viewportHeightPx) {
+        if (activeIndex < 0 || viewportHeightPx <= 0) return@LaunchedEffect
+        // 闭环校正，而不是猜 scrollOffset 的正负号：
+        // 1) 先滚到目标行（偏移 0）；
+        // 2) 读回它的真实位置（LazyListItemInfo.offset 相对视口顶部）；
+        // 3) 算出与目标位置的差，用 scrollBy 修正一次。
+        //
+        // 这样无论 Compose 的 offset 语义怎么变，结果都会收敛到目标位置。
+        listState.animateScrollToItem(activeIndex)
+        val itemOffset = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.index == activeIndex }
+            ?.offset
+            ?: return@LaunchedEffect
+        val targetOffset = lyricAnchorTargetOffset(viewportHeightPx)
+        val delta = itemOffset - targetOffset
+        if (delta != 0) {
+            listState.scrollBy(delta.toFloat())
         }
     }
 
@@ -130,19 +138,14 @@ fun AmllLyricView(
 private const val LYRIC_ANCHOR_FRACTION = 0.22f
 
 /**
- * 计算把「当前行顶部」对齐到视口 [LYRIC_ANCHOR_FRACTION] 处所需的 scrollOffset。
+ * 当前行顶部应当在视口中的像素位置。
  *
- * Compose 语义：`animateScrollToItem(index, scrollOffset)` 中，
- * 正 offset 表示把该项继续往**上**推。不滚动时该项顶部位于 `contentPadding.top`，
- * 因此 顶部位置 = contentTop - scrollOffset。令其等于 f·H：
- *
- *     scrollOffset = contentTop - f·H
- *
- * 抽成纯函数是为了能被单测覆盖——这个符号前两轮都写反过。
+ * 滚动本身用「读回真实位置再修正」的闭环方式实现，所以这里只需要一个
+ * 与 Compose 内部 offset 语义无关的目标值。
  */
-internal fun lyricAnchorScrollOffset(contentTopPx: Float, viewportHeightPx: Int): Int {
+internal fun lyricAnchorTargetOffset(viewportHeightPx: Int): Int {
     if (viewportHeightPx <= 0) return 0
-    return (contentTopPx - viewportHeightPx * LYRIC_ANCHOR_FRACTION).toInt()
+    return (viewportHeightPx * LYRIC_ANCHOR_FRACTION).toInt()
 }
 
 @Composable

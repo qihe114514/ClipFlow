@@ -27,13 +27,21 @@ object MusicLinkParser {
         // QQ 音乐链接先判定（域名不同，不会和网易云混淆）。
         QqMusicLinkParser.parse(value)?.let { return it }
 
-        bareIdPattern.find(value)?.let { return MusicLink.Song(it.groupValues[1].toLong()) }
         albumPattern.find(value)?.let { return MusicLink.Album(it.groupValues[1].toLong()) }
         playlistPattern.find(value)?.let { return MusicLink.Playlist(it.groupValues[1].toLong()) }
         legacyPlaylistPattern.find(value)?.let { return MusicLink.Playlist(it.groupValues[1].toLong()) }
         songPattern.find(value)?.let { return MusicLink.Song(it.groupValues[1].toLong()) }
         legacySongPattern.find(value)?.let { return MusicLink.Song(it.groupValues[1].toLong()) }
         return null
+    }
+
+    /**
+     * 纯数字输入：既可能是歌曲 id，也可能是搜索词（「1999」「2002」）。
+     * 只有在用户明确选择「按 id 打开」时才调用它，避免把搜索词误当 id。
+     */
+    fun parseBareId(rawInput: String?): MusicLink.Song? {
+        val value = rawInput?.trim().orEmpty()
+        return bareIdPattern.find(value)?.let { MusicLink.Song(it.groupValues[1].toLong()) }
     }
 
     /** 该文本是否像是一个音乐链接（用于输入框提示）。 */

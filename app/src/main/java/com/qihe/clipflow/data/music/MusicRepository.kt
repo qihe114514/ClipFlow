@@ -3,6 +3,7 @@ package com.qihe.clipflow.data.music
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.qihe.clipflow.util.AppHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -18,7 +19,7 @@ class MusicRepository(
 
     suspend fun search(keyword: String, limit: Int = 30, offset: Int = 0): Result<List<MusicTrack>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            rethrowOnCancel {
                 MusicApiClient.ensureGateway()
                 val response = api.search(keyword = keyword, limit = limit, offset = offset)
                 if (response.code != 200) {
@@ -29,7 +30,7 @@ class MusicRepository(
         }
 
     suspend fun songDetail(songId: Long): Result<MusicTrack> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             MusicApiClient.ensureGateway()
             val envelope = api.query(type = "song", id = songId.toString())
             val detail = envelope.decode<NeteaseSongDetail>()
@@ -49,7 +50,7 @@ class MusicRepository(
     /** 解析播放直链。接口返回的 level/br 目前固定为标准音质。 */
     suspend fun songUrls(songId: Long, quality: MusicQuality = MusicQuality.STANDARD): Result<List<NeteaseSongUrl>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            rethrowOnCancel {
                 MusicApiClient.ensureGateway()
                 val envelope = api.query(
                     type = "url",
@@ -65,7 +66,7 @@ class MusicRepository(
         }
 
     suspend fun lyric(songId: Long): Result<NeteaseLyric> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             MusicApiClient.ensureGateway()
             val envelope = api.query(type = "lyric", id = songId.toString())
             val lyric = envelope.decode<NeteaseLyric>()
@@ -77,7 +78,7 @@ class MusicRepository(
     }
 
     suspend fun playlist(playlistId: Long): Result<MusicCollection> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             MusicApiClient.ensureGateway()
             val envelope = api.query(type = "playlist", id = playlistId.toString())
             val data = envelope.decode<NeteasePlaylist>()
@@ -97,7 +98,7 @@ class MusicRepository(
     }
 
     suspend fun album(albumId: Long): Result<MusicCollection> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             MusicApiClient.ensureGateway()
             val envelope = api.query(type = "album", id = albumId.toString())
             val data = envelope.decode<NeteaseAlbum>()
@@ -123,7 +124,7 @@ class MusicRepository(
      * 这种情况在播放器里只表现为“加载失败”，所以提前判出来并给出明确提示。
      */
     suspend fun resolveStreamUrl(audioUrl: String): Result<ResolvedStream> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             val request = Request.Builder()
                 .url(audioUrl)
                 .get()
@@ -157,7 +158,7 @@ class MusicRepository(
     private inline fun <reified T> NeteaseEnvelope<JsonElement>.decode(): T? {
         val element = data ?: return null
         if (element.isJsonNull) return null
-        return runCatching { gson.fromJson(element, T::class.java) }.getOrNull()
+        return rethrowOnCancel { gson.fromJson(element, T::class.java) }.getOrNull()
     }
 
     private inline fun <reified T> NeteaseEnvelope<JsonElement>.decodeList(): List<T> {
@@ -165,10 +166,10 @@ class MusicRepository(
         if (element.isJsonNull) return emptyList()
         if (element.isJsonArray) {
             return element.asJsonArray.mapNotNull { item ->
-                runCatching { gson.fromJson(item, T::class.java) }.getOrNull()
+                rethrowOnCancel { gson.fromJson(item, T::class.java) }.getOrNull()
             }
         }
-        return listOfNotNull(runCatching { gson.fromJson(element, T::class.java) }.getOrNull())
+        return listOfNotNull(rethrowOnCancel { gson.fromJson(element, T::class.java) }.getOrNull())
     }
 }
 

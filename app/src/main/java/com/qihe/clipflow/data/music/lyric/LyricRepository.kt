@@ -1,8 +1,10 @@
 package com.qihe.clipflow.data.music.lyric
 
 import com.google.gson.Gson
+import com.qihe.clipflow.data.music.rethrowOnCancel
 import com.google.gson.JsonObject
 import com.qihe.clipflow.util.AppHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -51,7 +53,7 @@ class LyricRepository(
     }
 
     /** 只要 TTML 命中就返回，未命中返回 null 交给下一级。 */
-    private fun fetchTtml(songId: Long): LyricDocument? = runCatching {
+    private fun fetchTtml(songId: Long): LyricDocument? = rethrowOnCancel {
         val request = Request.Builder()
             .url("$TTML_BASE?ncmMusicId=$songId")
             .get()

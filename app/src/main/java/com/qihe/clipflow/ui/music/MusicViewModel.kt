@@ -48,7 +48,6 @@ data class MusicUiState(
     val collection: MusicCollection? = null,
     val error: String? = null,
     val selectedIds: Set<Long> = emptySet(),
-    val quality: MusicQuality = MusicQuality.STANDARD,
     val batch: MusicBatchProgress = MusicBatchProgress(),
     /** 已成功下载过的歌曲 id，用于列表上打勾。 */
     val downloadedIds: Set<Long> = emptySet(),
@@ -71,7 +70,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
     private var downloadJob: Job? = null
 
-    val musicPlayer: MusicPlayer get() = player
 
     fun onInputChange(value: String) {
         _ui.update { it.copy(input = value, error = null) }
@@ -393,9 +391,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setQuality(quality: MusicQuality) {
-        _ui.update { it.copy(quality = quality) }
-    }
 
     /** 下载选中项；没有选中时下载全部搜索结果（便于“一键下载整张歌单”）。 */
     fun downloadSelected() {
@@ -425,7 +420,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startBatch(tracks: List<MusicTrack>) {
-        val quality = _ui.value.quality
+        val quality = MusicQuality.STANDARD
         _ui.update {
             it.copy(
                 error = null,

@@ -53,8 +53,11 @@ class MusicLinkParserTest {
     }
 
     @Test
-    fun bareNumericIdIsTreatedAsSong() {
-        assertEquals(MusicLink.Song(186016), MusicLinkParser.parse("  186016 "))
+    fun bareNumericIdIsOnlyParsedWhenExplicitlyRequested() {
+        // 纯数字既可能是 id 也可能是搜索词（「1999」），parse() 不再擅自当成 id。
+        assertNull(MusicLinkParser.parse("186016"))
+        assertEquals(MusicLink.Song(186016), MusicLinkParser.parseBareId("  186016 "))
+        assertNull(MusicLinkParser.parseBareId("12"))
     }
 
     @Test

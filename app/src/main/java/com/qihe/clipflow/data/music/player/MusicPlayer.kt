@@ -143,6 +143,22 @@ class MusicPlayer(private val context: Context) {
 
     fun togglePlayPause() {
         when {
+            // 解析中再点一次 = 取消这次加载（音源解析最长 45 秒，不能只靠等）。
+            _state.value.isLoading -> {
+                prepareJob?.cancel()
+                prepareJob = null
+                player.stop()
+                player.clearMediaItems()
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        isPlaying = false,
+                        positionMs = 0,
+                        activeLineIndex = -1,
+                        error = null,
+                    )
+                }
+            }
             player.isPlaying -> player.pause()
             player.playbackState == Player.STATE_ENDED -> {
                 // 队列播完后 play() 无效，必须回到开头重新播放。
@@ -210,9 +226,6 @@ class MusicPlayer(private val context: Context) {
         _state.update { it.copy(shuffle = !it.shuffle) }
     }
 
-    fun clearError() {
-        _state.update { it.copy(error = null) }
-    }
 
     fun release() {
         stopTicker()
@@ -232,7 +245,9 @@ class MusicPlayer(private val context: Context) {
         val raw = state.currentIndex + step
         return when {
             raw in 0 until size -> raw
-            state.repeatMode == RepeatMode.ALL -> (raw + size) % size
+            // 手动切歌时单曲循环也应能跳到下一首，否则「下一首」按钮在末曲会失效；
+            // 自动播放结束时的单曲循环由 onTrackEnded 单独处理。
+            state.repeatMode != RepeatMode.OFF -> (raw + size) % size
             else -> null
         }
     }

@@ -42,7 +42,6 @@ class ParseScreenSupport(
     )
 
     val downloadSession: StateFlow<DownloadSessionState> = downloadCoordinator.session
-    val fixedPlatform: SupportedPlatform? get() = platform
 
     fun readClipboardText(): String {
         val clipboard = application

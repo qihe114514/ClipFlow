@@ -343,17 +343,26 @@ private fun PlayerProgress(
 private fun PlayPauseButton(isPlaying: Boolean, isLoading: Boolean, onClick: () -> Unit) {
     LiquidButton(
         onClick = onClick,
-        enabled = !isLoading,
+        // 加载中也要能点：音源解析最长 45 秒，禁用会让用户无法取消一次卡住的加载。
+        enabled = true,
         modifier = Modifier.size(72.dp),
         surfaceColor = Color.White.copy(alpha = 0.92f),
         contentPadding = PaddingValues(0.dp),
     ) {
-        Icon(
-            imageVector = if (isPlaying) ClipFlowIcons.Pause else ClipFlowIcons.Play,
-            contentDescription = if (isPlaying) "暂停" else "播放",
-            tint = Color.Black,
-            modifier = Modifier.size(30.dp),
-        )
+        if (isLoading && !isPlaying) {
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.size(26.dp),
+                strokeWidth = 2.5.dp,
+                color = Color.Black,
+            )
+        } else {
+            Icon(
+                imageVector = if (isPlaying) ClipFlowIcons.Pause else ClipFlowIcons.Play,
+                contentDescription = if (isPlaying) "暂停" else "播放",
+                tint = Color.Black,
+                modifier = Modifier.size(30.dp),
+            )
+        }
     }
 }
 
