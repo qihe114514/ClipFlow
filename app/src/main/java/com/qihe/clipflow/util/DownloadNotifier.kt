@@ -27,14 +27,23 @@ object DownloadNotifier {
     )
 
 
+    /**
+     * 下载完成通知。
+     * @param savedTo 落盘位置描述。音频写到 Music 目录，说「已保存到相册」是错的。
+     */
     @SuppressLint("MissingPermission")
-    fun complete(context: Context, key: String, title: String) {
+    fun complete(
+        context: Context,
+        key: String,
+        title: String,
+        savedTo: String = "已保存到相册",
+    ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         val notification = NotificationCompat.Builder(context, ClipFlowApp.DOWNLOAD_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
-            .setContentText("已保存到相册")
+            .setContentText(savedTo)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent(context))

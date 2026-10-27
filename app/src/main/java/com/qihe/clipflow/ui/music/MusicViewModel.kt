@@ -122,12 +122,41 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(error = "QQ 音乐歌单 / 专辑暂不支持，请改用网易云歌单")
             }
             null -> {
-                if (MusicLinkParser.isShortLink(input)) {
-                    resolveShortLinkAndLoad(input)
-                } else if (QqMusicLinkParser.looksLikeQqMusic(input)) {
-                    _ui.update { it.copy(error = "无法识别这条 QQ 音乐链接，请打开单曲页面后复制链接") }
-                } else {
-                    search(input)
+                when {
+                    MusicLinkParser.isShortLink(input) -> resolveShortLinkAndLoad(input)
+                    // QQ 音乐的 c6.y.qq.com 分享短链：跟随重定向后按真实链接再判一次。
+                    QqMusicLinkParser.isShortLink(input) -> resolveQqShortLink(input)
+                    QqMusicLinkParser.looksLikeQqMusic(input) -> _ui.update {
+                        it.copy(error = "无法识别这条 QQ 音乐链接，请打开单曲页面后复制链接")
+                    }
+                    else -> search(input)
+                }
+            }
+        }
+    }
+
+    /** QQ 音乐分享短链（c6.y.qq.com）→ 跟随重定向后重新走 submit。 */
+    private fun resolveQqShortLink(input: String) {
+        searchJob?.cancel()
+        _ui.update { it.copy(searching = true, error = null, selectedIds = emptySet(), results = emptyList(), collection = null) }
+        searchJob = viewModelScope.launch {
+            val raw = QqMusicLinkParser.shortLinkUrl(input) ?: input
+            val resolved = withContext(Dispatchers.IO) {
+                com.qihe.clipflow.data.music.MusicApiClient.resolveShortLink(raw)
+            }
+            val link = MusicLinkParser.parse(resolved)
+            if (link == null) {
+                _ui.update { it.copy(searching = false, error = "无法解析这个 QQ 音乐短链") }
+                return@launch
+            }
+            _ui.update { it.copy(searching = false) }
+            when (link) {
+                is MusicLink.QqSong -> loadQqSong(link.mid)
+                is MusicLink.Song -> loadSongById(link.id)
+                is MusicLink.Playlist -> loadPlaylist(link.id)
+                is MusicLink.Album -> loadAlbum(link.id)
+                is MusicLink.QqPlaylist, is MusicLink.QqAlbum -> _ui.update {
+                    it.copy(error = "QQ 音乐歌单 / 专辑暂不支持，请改用网易云歌单")
                 }
             }
         }
@@ -449,7 +478,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     if (result.isSuccess) {
                         finished++
                         if (warning.isNotEmpty()) warnings += "《${track.name}》${warning}"
-                        DownloadNotifier.complete(getApplication(), sessionKey, "已下载《${track.name}》")
+                        // 完成通知用「本首歌」的 key，避免被 finally 里的 session 清理连带撤掉。
+                        DownloadNotifier.complete(
+                            getApplication(),
+                            "music_done_${track.id}_${finished}",
+                            "已下载《${track.name}》",
+                            savedTo = "已保存到 Music/ClipFlow",
+                        )
                         _ui.update { it.copy(downloadedIds = it.downloadedIds + track.id) }
                     } else {
                         failed++
@@ -467,7 +502,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } finally {
                 DownloadSessionTracker.finish(sessionKey)
-                // 放在 finally 里：取消批处理时也要撤掉通知，不能留下一条僵尸通知。
+                // 只撤掉「正在下载」那条前台通知；每首歌的完成通知用的是各自的任务 key，
+                // 在这里取消 sessionKey 会把刚弹出的完成通知一起抹掉。
                 DownloadNotifier.cancel(getApplication(), sessionKey)
             }
             _ui.update {

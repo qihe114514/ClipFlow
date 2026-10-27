@@ -260,7 +260,10 @@ class MusicPlayer(private val context: Context) {
         // 切歌/换源期间先停掉旧音频：否则解析失败时上一首会顶着新标题继续播。
         player.stop()
         player.clearMediaItems()
-        _state.update { it.copy(isLoading = true, error = null, isPlaying = false) }
+        // 码率属于上一首的信息，换曲时必须清掉，否则头部会显示旧值。
+        _state.update {
+            it.copy(isLoading = true, error = null, isPlaying = false, streamBitrateKbps = null)
+        }
 
         prepareJob = scope.launch {
             val resolved = withContext(Dispatchers.IO) {

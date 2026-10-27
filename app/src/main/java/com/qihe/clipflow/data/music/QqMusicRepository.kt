@@ -34,7 +34,7 @@ class QqMusicRepository(
                 listOf("type" to "song", "name" to mid),
                 listOf("url" to url),
             )
-            val brief = firstParsedSong(attempts)
+            val brief = firstParsedSong(attempts, expectedMid = mid)
                 ?: throw IOException("QQ 音乐接口暂不可用，请改用网易云搜索")
             brief.toTrack()
         }
@@ -54,14 +54,24 @@ class QqMusicRepository(
             }
         }
 
-    private fun firstParsedSong(attempts: List<List<Pair<String, String>>>): QqSongBrief? {
+    /**
+     * @param expectedMid 非空时只接受 mid 匹配的结果。
+     *   上游的 `type=song&name=<mid>` 兜底查询可能返回任意搜索结果，
+     *   不校验就会把一首完全无关的歌当成用户点的那首。
+     */
+    private fun firstParsedSong(
+        attempts: List<List<Pair<String, String>>>,
+        expectedMid: String? = null,
+    ): QqSongBrief? {
         for (params in attempts) {
             val json = request(params) ?: continue
             // 可能是 {data:[...]} / {data:{songs:[...]}} / 直接一个对象。
-            parsedSongListFrom(json)?.firstOrNull()?.let { return it }
+            parsedSongListFrom(json)
+                ?.firstOrNull { expectedMid == null || it.id == expectedMid }
+                ?.let { return it }
             runCatching { gson.fromJson(json, QqSongBrief::class.java) }
                 .getOrNull()
-                ?.takeIf { it.id.isNotBlank() }
+                ?.takeIf { it.id.isNotBlank() && (expectedMid == null || it.id == expectedMid) }
                 ?.let { return it }
         }
         return null

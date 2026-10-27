@@ -87,17 +87,15 @@ fun AmllLyricView(
     val activeIndex = remember(lyric, positionMs) { lyric.findLineIndexAt(positionMs) }
     val density = LocalDensity.current
     var viewportHeightPx by remember { mutableIntStateOf(0) }
-    // 当前行停在视口约 22% 高度处：上方留出「刚唱过」的上下文，下方给后续歌词。
-    //
-    // LazyListState.scrollOffset 的语义是「该项再向上滚多少像素」，
-    // 所以要让该项中心落在视口 22% 处，需要传一个负偏移（把它往下推）。
-    val anchorOffsetPx = with(density) {
-        -(viewportHeightPx * (LYRIC_ANCHOR_FRACTION - 0.5f)).toInt()
-    }
+    val contentTopPx = with(density) { contentPadding.calculateTopPadding().toPx() }
+    val anchorOffsetPx = lyricAnchorScrollOffset(
+        contentTopPx = contentTopPx,
+        viewportHeightPx = viewportHeightPx,
+    )
 
-    LaunchedEffect(activeIndex, anchorOffsetPx) {
+    LaunchedEffect(activeIndex, anchorOffsetPx, viewportHeightPx) {
         if (activeIndex >= 0 && viewportHeightPx > 0) {
-            // CancellationException 是协程正常取消，不应被 runCatching 当失败处理。
+            // 协程取消是正常行为，直接让它传播。
             listState.animateScrollToItem(index = activeIndex, scrollOffset = anchorOffsetPx)
         }
     }
@@ -130,6 +128,22 @@ fun AmllLyricView(
 
 /** 当前行在视口中的目标高度比例。 */
 private const val LYRIC_ANCHOR_FRACTION = 0.22f
+
+/**
+ * 计算把「当前行顶部」对齐到视口 [LYRIC_ANCHOR_FRACTION] 处所需的 scrollOffset。
+ *
+ * Compose 语义：`animateScrollToItem(index, scrollOffset)` 中，
+ * 正 offset 表示把该项继续往**上**推。不滚动时该项顶部位于 `contentPadding.top`，
+ * 因此 顶部位置 = contentTop - scrollOffset。令其等于 f·H：
+ *
+ *     scrollOffset = contentTop - f·H
+ *
+ * 抽成纯函数是为了能被单测覆盖——这个符号前两轮都写反过。
+ */
+internal fun lyricAnchorScrollOffset(contentTopPx: Float, viewportHeightPx: Int): Int {
+    if (viewportHeightPx <= 0) return 0
+    return (contentTopPx - viewportHeightPx * LYRIC_ANCHOR_FRACTION).toInt()
+}
 
 @Composable
 private fun LyricLineRow(
@@ -316,8 +330,11 @@ private fun KaraokeText(
     // 逐字渐变只在「单行不换行」时成立：一旦文本折行，brush 会在每个视觉行
     // 从 x=0 重新铺开，按整行宽度算出的 stop 就会错位。
     // 因此先量一次整行，超宽就退回整行线性渐变 + 单色高亮。
+    //
+    // 可用宽度 = 屏幕宽 - 歌词水平内边距 - 外层容器内边距。这里取保守值
+    // （40dp 缓冲），宁可让临界行退回整行高亮，也不要误判成单行导致错位。
     val availableWidth = with(LocalDensity.current) {
-        (LocalConfiguration.current.screenWidthDp.dp - 56.dp).toPx()
+        (LocalConfiguration.current.screenWidthDp.dp - 40.dp).toPx()
     }
     val singleLine = layout.totalWidth <= availableWidth
 

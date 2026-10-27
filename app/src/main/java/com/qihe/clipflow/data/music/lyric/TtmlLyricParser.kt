@@ -168,35 +168,40 @@ object TtmlLyricParser {
      * 而缩进换行被上面过滤掉后可能留下多个连续空格；
      * 保留一个空格既能让 `Re So So` 正确分词，也不会出现双空格。
      */
+    /**
+     * 纯空格文本节点的清理。
+     *
+     * 空格只起分词作用，没有自己的演唱时长，所以这里把它的时间也标成「零宽」，
+     * 交给 [mergeSpaceOnlyWords] 并入前一个词时**不延长前词**，
+     * 否则 `Re` 会一直亮到整行结束、后面的字永远到不了完全高亮。
+     */
     private fun normalizeWordSpacing(words: List<LyricWord>): MutableList<LyricWord> {
         val result = mutableListOf<LyricWord>()
         for (word in words) {
             if (word.text.all { it == ' ' }) {
-                // 纯空格节点：只有前一个词不是空格时才保留一个单空格。
                 if (result.isNotEmpty() && !result.last().text.all { it == ' ' }) {
-                    result += word.copy(text = " ")
+                    // 零宽：start == end，表示「只在视觉上补一个空格」。
+                    result += word.copy(startMs = word.startMs, endMs = word.startMs, text = " ")
                 }
             } else {
                 result += word
             }
         }
-        // 行首行尾的空格没有意义。
         if (result.isNotEmpty() && result.first().text.all { it == ' ' }) result.removeAt(0)
         if (result.isNotEmpty() && result.last().text.all { it == ' ' }) result.removeAt(result.lastIndex)
         return result
     }
 
-    /** 单空格词与相邻词合并，避免渲染时产生多余的可点击/可遮罩分段。 */
+    /**
+     * 单空格词与相邻词合并：空格追加到前一个词的文本末尾，
+     * 但**不改变前一个词的结束时间**——空格不需要演唱。
+     */
     private fun mergeSpaceOnlyWords(words: List<LyricWord>): MutableList<LyricWord> {
         val result = mutableListOf<LyricWord>()
         for (word in words) {
-            val previous = result.lastOrNull()
-            if (previous != null && (word.text == " " || previous.text == " ")) {
-                // 把空格并进前一个词，保持时间轴连续。
-                result[result.lastIndex] = previous.copy(
-                    endMs = maxOf(previous.endMs, word.endMs),
-                    text = previous.text + word.text,
-                )
+            if (word.text == " " && result.isNotEmpty()) {
+                val previous = result[result.lastIndex]
+                result[result.lastIndex] = previous.copy(text = previous.text + " ")
             } else {
                 result += word
             }

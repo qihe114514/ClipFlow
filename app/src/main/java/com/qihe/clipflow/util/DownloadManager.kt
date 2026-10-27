@@ -168,8 +168,9 @@ class DownloadManager(private val context: Context) {
 
     private fun formatSpeed(bytesPerSecond: Long): String {
         return when {
-            bytesPerSecond >= 1_000_000 -> "%.1f MB/s".format(bytesPerSecond / 1_000_000.0)
-            bytesPerSecond >= 1_000 -> "%.1f KB/s".format(bytesPerSecond / 1_000.0)
+            // 固定 Locale：部分语言的数字不是 ASCII，会让速度文本显示异常。
+            bytesPerSecond >= 1_000_000 -> String.format(java.util.Locale.US, "%.1f MB/s", bytesPerSecond / 1_000_000.0)
+            bytesPerSecond >= 1_000 -> String.format(java.util.Locale.US, "%.1f KB/s", bytesPerSecond / 1_000.0)
             else -> "$bytesPerSecond B/s"
         }
     }

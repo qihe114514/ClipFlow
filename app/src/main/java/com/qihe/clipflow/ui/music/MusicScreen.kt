@@ -108,6 +108,12 @@ fun MusicScreen(
                 item(key = "error") { MusicErrorCard(message) }
             }
 
+            // 播放器错误（QQ 曲目暂不可用、音源 404 等）也要在列表页可见：
+            // 否则用户点了播放却什么都没发生，只有进全屏播放器才看得到原因。
+            playerState.error?.let { message ->
+                item(key = "player_error") { MusicErrorCard("播放失败：$message") }
+            }
+
             if (uiState.searching) {
                 item(key = "loading") { MusicLoadingCard() }
             }
@@ -489,7 +495,8 @@ private fun BatchProgressCard(
             } else if (batch.failed > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "失败 ${batch.failed} 首：可能是版权限制或接口风控，可稍后重试",
+                    // 具体原因已经在上面的 summary 里给出，这里不再猜测统一归因。
+                    text = "有 ${batch.failed} 首未完成，具体原因见上方说明",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
