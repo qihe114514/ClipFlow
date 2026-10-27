@@ -17,6 +17,10 @@
 -keep class com.qihe.clipflow.data.api.model.** { *; }
 -keep class com.qihe.clipflow.data.repository.ParseResult { *; }
 
+# 音乐页的本地歌单也走 Gson 落盘。R8 改名后旧 JSON 的 key 会对不上，
+# 用户的歌单会被静默清空（不崩溃，但数据没了），必须整体 keep。
+-keep class com.qihe.clipflow.data.music.SavedPlaylist { *; }
+
 # Retrofit 接口保护（R8 会删泛型签名导致 Class cannot be cast to ParameterizedType）
 -keep,allowobfuscation interface com.qihe.clipflow.data.api.ApiService { *; }
 

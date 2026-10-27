@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 迷你播放条与底栏之间的间隙：贴在一起会被读成同一条控件。 */
@@ -140,14 +139,18 @@ fun ClipFlowNavHost() {
         orderedBottomNavItems(bottomBarOrder)
     }
     val primaryRoutes = remember(primaryItems) { primaryItems.map { it.route } }
-    // 底栏显隐完全由当前路由派生，不再用「延时 220ms 再置真」的状态机。
+
+    // 底栏作为主导航元素**常驻**，不随路由隐藏。
     //
-    // 那个状态机会造成两个可复现的 bug：
-    //  1. 预测性返回手势的预览阶段路由已经切回主页面，但延时还没跑完，
-    //     预览里主界面的底栏/顶栏是缺失的；
-    //  2. 延时被后续路由变化取消时，状态会永久停在 false，
-    //     用户必须再按一次返回键才恢复。
-    val showBottomBar = currentRoute in primaryRoutes
+    // 之前它只在主页面显示，带来两个问题：
+    //  1. 从设置等二级页返回时，延时 220ms 再显示的状态机若被打断会永久停在
+    //     隐藏态，用户必须再按一次返回键；
+    //  2. 预测性返回手势的预览阶段 NavController 并未真正出栈（只
+    //     prepareForTransition），路由仍是二级页，于是预览里露出的主界面
+    //     没有底栏——而手势进度无法可靠拦截（NavHost 自己的返回回调优先）。
+    //
+    // 常驻之后这两个问题都从根上消失，也不需要再依赖手势进度。
+    val showBottomBar = true
     val showTopBar = currentRoute != null
     val showTopBarBlur = showTopBar && currentRoute != Screen.History.route
     val pagerState = rememberPagerState(
@@ -472,11 +475,8 @@ fun ClipFlowNavHost() {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(
-                    bottom = if (showBottomBar) {
-                        bottomBarHeight + MINI_PLAYER_GAP_DP.dp
-                    } else {
-                        20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    }
+                    // 底栏常驻，所以迷你条始终按底栏高度抬高。
+                    bottom = bottomBarHeight + MINI_PLAYER_GAP_DP.dp
                 ),
         ) {
             // 迷你条在 BackgroundWallpaperLayer 之外，必须显式提供场景 backdrop，

@@ -24,9 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,10 +148,16 @@ fun PlaylistSortSheet(
 ) {
     val density = LocalDensity.current
     val rowHeight = 64.dp
-    val rowHeightPx = with(density) { rowHeight.toPx() }
-    val listState = rememberLazyListState()
+    val rowSpacing = 4.dp
+    // 索引换算要用「行高 + 行间距」，只算行高会让每一步漂 4dp，多拖几行就错位。
+    val rowStepPx = with(density) { (rowHeight + rowSpacing).toPx() }
     var draggingId by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
+    val listState = rememberLazyListState()
+    // 手势回调里读到的是组合时捕获的旧列表；必须用 rememberUpdatedState 拿最新顺序，
+    // 否则连续跨行时算出的源索引是过期的，会把刚做的交换又撤销回去。
+    val currentPlaylists by rememberUpdatedState(playlists)
+    val moveRef by rememberUpdatedState(onMove)
 
     Dialog(onDismissRequest = onDismiss) {
         GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
@@ -171,9 +177,9 @@ fun PlaylistSortSheet(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(rowSpacing),
             ) {
-                itemsIndexed(playlists, key = { _, card -> card.key }) { index, card ->
+                itemsIndexed(playlists, key = { _, card -> card.key }) { _, card ->
                     val isDragging = draggingId == card.id
                     Row(
                         modifier = Modifier
@@ -212,13 +218,16 @@ fun PlaylistSortSheet(
                                         change.consume()
                                         dragOffset += amount.y
                                         // 跨过一行就立即换位，并把残余位移折算回新行。
-                                        val steps = (dragOffset / rowHeightPx).roundToInt()
+                                        val steps = (dragOffset / rowStepPx).roundToInt()
                                         if (steps != 0) {
-                                            val currentIndex = playlists.indexOfFirst { it.id == card.id }
-                                            val target = (currentIndex + steps).coerceIn(0, playlists.lastIndex)
-                                            if (target != currentIndex) {
-                                                onMove(currentIndex, target)
-                                                dragOffset -= steps * rowHeightPx
+                                            val list = currentPlaylists
+                                            val currentIndex = list.indexOfFirst { it.id == card.id }
+                                            if (currentIndex >= 0) {
+                                                val target = (currentIndex + steps).coerceIn(0, list.lastIndex)
+                                                if (target != currentIndex) {
+                                                    moveRef(currentIndex, target)
+                                                    dragOffset -= (target - currentIndex) * rowStepPx
+                                                }
                                             }
                                         }
                                     },

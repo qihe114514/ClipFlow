@@ -1,33 +1,47 @@
 package com.qihe.clipflow.data.music
 
+import androidx.annotation.Keep
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
 
 /**
- * 用户在音乐页手动添加的歌单。
+ * 用户在音乐页手动添加的歌单 / 专辑。
  *
  * 只持久化展示所需的元数据，曲目在打开时现拉：把整张歌单（可能上千首）
  * 写进 DataStore 会让设置存储膨胀到 MB 级，且每次读偏好都要反序列化一遍。
  *
  * 与账号同步来的歌单分开存储——账号歌单由接口维护，用户只能给它加本地备注，
  * 不能删除或改名，否则下次同步就白改了。
+ *
+ * 所有字段都带 `@SerializedName` 并整体 `@Keep`：release 开启 R8 后字段会被
+ * 重命名，一旦映射变化，旧 JSON 的 key 全部对不上，用户的歌单会被静默清空。
  */
+@Keep
 data class SavedPlaylist(
-    val id: Long,
-    val name: String,
-    val coverUrl: String = "",
-    val creator: String = "",
-    val trackCount: Int = 0,
-    val shareUrl: String = "",
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("coverUrl") val coverUrl: String = "",
+    @SerializedName("creator") val creator: String = "",
+    @SerializedName("trackCount") val trackCount: Int = 0,
+    @SerializedName("shareUrl") val shareUrl: String = "",
+    /** 专辑与歌单走不同的接口，必须记住类型，否则专辑点开必然报「歌单不存在」。 */
+    @SerializedName("isAlbum") val isAlbum: Boolean = false,
 )
 
 private val savedPlaylistGson = Gson()
 
-/** 反序列化手动歌单列表；任何损坏数据都退回空列表，不影响页面打开。 */
+/**
+ * 反序列化手动歌单列表。
+ *
+ * 任何损坏数据都退回空列表，不影响页面打开；同时过滤掉缺少 id 或名字的条目——
+ * Gson 用 Unsafe 构造对象，JSON 里缺字段时字符串字段会是 null，
+ * 直接塞进非空属性会在 UI 层抛 NPE。
+ */
 internal fun parseSavedPlaylists(raw: String?): List<SavedPlaylist> {
     if (raw.isNullOrBlank()) return emptyList()
     return runCatching {
         savedPlaylistGson.fromJson(raw, Array<SavedPlaylist>::class.java)
-            ?.filter { it != null && it.id > 0 }
+            ?.filter { it != null && it.id > 0 && it.name.isNotBlank() }
             ?.toList()
             .orEmpty()
     }.getOrDefault(emptyList())
@@ -42,7 +56,7 @@ internal fun parsePlaylistAliases(raw: String?): Map<String, String> {
     return runCatching {
         val type = object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type
         savedPlaylistGson.fromJson<Map<String, String>>(raw, type)
-            ?.filterValues { it.isNotBlank() }
+            ?.filterValues { !it.isNullOrBlank() }
             .orEmpty()
     }.getOrDefault(emptyMap())
 }

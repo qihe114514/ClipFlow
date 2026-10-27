@@ -66,6 +66,8 @@ data class PlaylistCard(
     val trackCount: Int = 0,
     val fromAccount: Boolean,
     val alias: String? = null,
+    /** 专辑与歌单走不同接口，打开时必须区分。 */
+    val isAlbum: Boolean = false,
 ) {
     val key: String get() = "playlist_$id"
 }
@@ -437,7 +439,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         searchJob = viewModelScope.launch {
-            repository.playlist(card.id).fold(
+            // 专辑与歌单走不同接口：一律用 playlist() 会让加号添加的专辑
+            // 点开就报「歌单不存在」。
+            val result = if (card.isAlbum) repository.album(card.id) else repository.playlist(card.id)
+            result.fold(
                 onSuccess = { loaded ->
                     saveCollectionHistory(loaded)
                     _ui.update {
@@ -445,12 +450,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             searching = false,
                             collection = loaded,
                             results = loaded.tracks,
-                            error = if (loaded.tracks.isEmpty()) "这个歌单没有可播放的歌曲" else null,
+                            error = if (loaded.tracks.isEmpty()) "这里没有可播放的歌曲" else null,
                         )
                     }
                 },
                 onFailure = { error ->
-                    _ui.update { it.copy(searching = false, error = error.message ?: "加载歌单失败") }
+                    _ui.update { it.copy(searching = false, error = error.message ?: "加载失败") }
                 }
             )
         }
@@ -510,7 +515,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             loaded.fold(
                 onSuccess = { collection ->
-                    addSavedPlaylist(collection)
+                    addSavedPlaylist(collection, isAlbum = link is MusicLink.Album)
                     _ui.update {
                         it.copy(adding = false, addDialogVisible = false, addUrl = "", addError = null)
                     }
@@ -524,7 +529,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun addSavedPlaylist(collection: MusicCollection) {
+    private suspend fun addSavedPlaylist(collection: MusicCollection, isAlbum: Boolean) {
         val existing = savedPlaylists.firstOrNull { it.id == collection.id }
         val updated = if (existing != null) {
             // 已存在时只刷新元数据，保留用户原来的位置。
@@ -535,6 +540,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         coverUrl = collection.coverUrl,
                         creator = collection.creator,
                         trackCount = collection.trackCount,
+                        isAlbum = isAlbum,
                     )
                 } else it
             }
@@ -546,6 +552,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 creator = collection.creator,
                 trackCount = collection.trackCount,
                 shareUrl = collection.shareUrl,
+                isAlbum = isAlbum,
             )
         }
         savedPlaylists = updated
@@ -619,14 +626,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (deletable.isEmpty()) return
         val updated = savedPlaylists.filterNot { it.id in deletable }
         savedPlaylists = updated
+        // 备注与排序里的残留项一并清掉：id 被复用时残留项会把位置串到别的歌单上。
+        val cleanedAliases = playlistAliases.filterKeys { it.toLongOrNull() !in deletable }
+        val cleanedOrder = playlistOrder.filterNot { it in deletable }
+        playlistAliases = cleanedAliases
+        playlistOrder = cleanedOrder
         viewModelScope.launch {
             preferences.setMusicPlaylists(updated)
-            // 备注与排序里的残留项一并清掉，避免 id 被复用后串到别的歌单上。
-            val cleanedAliases = playlistAliases.filterKeys { it.toLongOrNull() !in deletable }
-            if (cleanedAliases.size != playlistAliases.size) {
-                playlistAliases = cleanedAliases
-                preferences.setMusicPlaylistAliases(cleanedAliases)
-            }
+            preferences.setMusicPlaylistAliases(cleanedAliases)
+            preferences.setMusicPlaylistOrder(cleanedOrder)
         }
         _ui.update { it.copy(selectedPlaylistIds = emptySet(), playlistSelectionMode = false) }
         publishPlaylists()
@@ -694,6 +702,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             // 账号歌单优先展示；自己添加的同一歌单不再重复出现，
             // 否则卡片 key（playlist_<id>）重复会让 LazyGrid 直接崩溃。
+            //
+            // 但被过滤掉的条目仍然要能删：否则「未登录时手动加了自己账号里的歌单、
+            // 之后再登录」会留下一条永远看不见也删不掉的记录。
             val accountIds = accountCards.mapTo(HashSet()) { it.id }
             val savedCards = savedPlaylists
                 .filterNot { it.id in accountIds }
@@ -707,6 +718,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         trackCount = saved.trackCount,
                         fromAccount = false,
                         alias = alias[saved.id.toString()],
+                        isAlbum = saved.isAlbum,
                     )
                 }
             val combined = accountCards + savedCards
@@ -731,6 +743,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess = { collections ->
                     accountCollections = collections
                     _ui.update { it.copy(playlistsLoading = false) }
+                    // 账号歌单已经覆盖的本地条目直接移除：它们不会再显示（同 id 去重），
+                    // 留着只会变成「看不见也删不掉」的孤儿。备注名按 id 保留，
+                    // 所以账号卡片仍会显示用户起过的备注。
+                    val accountIds = collections.mapTo(HashSet()) { it.id }
+                    val pruned = savedPlaylists.filterNot { it.id in accountIds }
+                    if (pruned.size != savedPlaylists.size) {
+                        savedPlaylists = pruned
+                        preferences.setMusicPlaylists(pruned)
+                    }
                 },
                 onFailure = { error ->
                     _ui.update {
