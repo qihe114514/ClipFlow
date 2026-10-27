@@ -10,10 +10,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.qihe.clipflow.ui.bilibili.BilibiliScreen
-import com.qihe.clipflow.ui.douyin.DouyinScreen
 import com.qihe.clipflow.ui.home.HomeScreen
-import com.qihe.clipflow.ui.xiaohongshu.XiaohongshuScreen
+import com.qihe.clipflow.ui.music.MusicScreen
+import com.qihe.clipflow.ui.video.VideoScreen
 import kotlin.math.abs
 
 @Composable
@@ -24,6 +23,7 @@ fun MainPager(
     stateHolder: SaveableStateHolder,
     currentRoute: String?,
     sourceUrl: String?,
+    musicSource: String? = null,
     visible: Boolean,
     interactive: Boolean = visible,
 ) {
@@ -58,14 +58,11 @@ fun MainPager(
             ) {
                 when (route) {
                     Screen.Home.route -> HomeScreen(navController)
-                    Screen.Douyin.route -> DouyinScreen(
+                    Screen.Video.route -> VideoScreen(
                         sourceUrl = sourceUrl.takeIf { currentRoute == route },
                     )
-                    Screen.Xiaohongshu.route -> XiaohongshuScreen(
-                        sourceUrl = sourceUrl.takeIf { currentRoute == route },
-                    )
-                    Screen.Bilibili.route -> BilibiliScreen(
-                        sourceUrl = sourceUrl.takeIf { currentRoute == route },
+                    Screen.Music.route -> MusicScreen(
+                        sourceUrl = musicSource.takeIf { currentRoute == route },
                     )
                 }
             }

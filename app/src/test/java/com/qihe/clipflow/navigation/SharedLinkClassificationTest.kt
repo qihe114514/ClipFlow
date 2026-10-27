@@ -31,6 +31,18 @@ class SharedLinkClassificationTest {
     }
 
     @Test
+    fun neteaseMusicLinksAreRecognized() {
+        assertEquals(
+            SharedLinkPlatform.NETEASE_MUSIC,
+            classifySharedLink("分享周杰伦的单曲《晴天》https://music.163.com/song?id=186016"),
+        )
+        assertEquals(
+            SharedLinkPlatform.NETEASE_MUSIC,
+            classifySharedLink("https://163cn.tv/abcdEFG"),
+        )
+    }
+
+    @Test
     fun unknownTextIsNotRecognized() {
         assertNull(classifySharedLink("https://example.com/video/1"))
         assertNull(classifySharedLink("这是一段普通文字"))

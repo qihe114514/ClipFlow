@@ -8,8 +8,16 @@ import com.qihe.clipflow.data.api.model.ContentType
 import com.qihe.clipflow.data.api.model.DouyinStatistics
 import com.qihe.clipflow.data.api.model.MediaInfo
 import com.qihe.clipflow.data.api.model.VideoBackupItem
+
+import com.qihe.clipflow.data.repository.BilibiliVideoDetails
 import com.qihe.clipflow.data.repository.DouyinParseRoute
+import com.qihe.clipflow.data.repository.PlatformMatcher
 import com.qihe.clipflow.data.repository.SupportedPlatform
+import com.qihe.clipflow.ui.components.DownloadPillState
+import com.qihe.clipflow.util.BilibiliDownloadManager
+import com.qihe.clipflow.util.DownloadForegroundService
+import com.qihe.clipflow.util.DownloadNotifier
+import com.qihe.clipflow.util.DownloadSessionTracker
 import com.qihe.clipflow.util.DownloadState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,20 +64,32 @@ data class ParsePageUiState(
     val parseRoute: DouyinParseRoute = DouyinParseRoute.PRIMARY,
     val isBackgroundDownload: Boolean = false,
     val error: String? = null,
+    /** 合并入口下，最近一次解析命中的平台，用于结果卡片上的平台标签。 */
+    val detectedPlatform: SupportedPlatform? = null,
+    /** B 站解析出的分 P / 清晰度信息，仅当命中 B 站时有值。 */
+    val bilibiliDetails: BilibiliVideoDetails? = null,
+    /** 本视频已成功保存过的清晰度（按列表 index）。 */
+    val bilibiliCompletedQualityIds: Set<Int> = emptySet(),
+    /** B 站合成下载的独立进度（与通用 DownloadState 分开，避免与图片/视频混用）。 */
+    val bilibiliDownload: DownloadState? = null,
+    val showBilibiliDownloadDialog: Boolean = false,
     val downloadStates: Map<String, DownloadState> = emptyMap(),
     val showDownloadDialog: Boolean = false,
     val downloadingItemId: String? = null
 )
 
+/**
+ * @param platform 固定平台解析页；为 null 表示合并入口，按链接自动识别平台。
+ */
 open class PlatformParseViewModel(
     application: Application,
-    platform: SupportedPlatform
+    platform: SupportedPlatform?
 ) : AndroidViewModel(application) {
 
     private val parseSupport = ParseScreenSupport(
         application = application,
+        scope = viewModelScope,
         platform = platform,
-        scope = viewModelScope
     )
 
     private val _uiState = MutableStateFlow(ParsePageUiState())
@@ -77,6 +97,10 @@ open class PlatformParseViewModel(
     private val sourceUrlGate = OneShotSourceUrl()
     private var parseJob: Job? = null
     private var parseRequestId = 0L
+
+    private val bilibiliDownloads by lazy { BilibiliDownloadManager(application) }
+
+    val autoDetect: Boolean = platform == null
 
     init {
         viewModelScope.launch {
@@ -137,7 +161,11 @@ open class PlatformParseViewModel(
             _uiState.update { it.copy(error = parseSupport.emptyInputMessage()) }
             return
         }
-        val sourceUrl = parseSupport.normalizeInput(rawInput)
+        // 合并入口先做本地平台识别，给出明确的“不支持”提示而不是发一次注定失败的请求。
+        if (autoDetect && !PlatformMatcher.supports(rawInput)) {
+            _uiState.update { it.copy(error = parseSupport.unsupportedInputMessage()) }
+            return
+        }
         val requestId = ++parseRequestId
         val route = routeOverride ?: _uiState.value.parseRoute
         parseJob?.cancel()
@@ -151,31 +179,38 @@ open class PlatformParseViewModel(
                     shareUrl = "",
                     stats = null,
                     videoBackups = emptyList(),
+                    detectedPlatform = null,
                 )
             }
 
-            val result = parseSupport.parse(sourceUrl, route)
+            val result = parseSupport.parseDetected(rawInput)
             if (requestId != parseRequestId) return@launch
 
             result.fold(
-                onSuccess = { result ->
+                onSuccess = { detected ->
                     if (requestId == parseRequestId) {
+                        val parsed = detected.result
                         _uiState.update {
                             it.copy(
                                 isParsing = false,
-                                parseResult = scopeItemsToParseRequest(requestId, result.items),
-                                parseTitle = result.title,
-                                parseDesc = result.desc,
-                                parseCover = result.cover,
-                                authorName = result.authorName,
-                                authorAvatar = result.authorAvatar,
-                                contentType = result.contentType,
-                                shareUrl = result.shareUrl,
-                                stats = result.stats,
-                                videoBackups = result.videoBackups
+                                parseResult = scopeItemsToParseRequest(requestId, parsed.items),
+                                parseTitle = parsed.title,
+                                parseDesc = parsed.desc,
+                                parseCover = parsed.cover,
+                                authorName = parsed.authorName,
+                                authorAvatar = parsed.authorAvatar,
+                                contentType = parsed.contentType,
+                                shareUrl = parsed.shareUrl,
+                                stats = parsed.stats,
+                                videoBackups = parsed.videoBackups,
+                                detectedPlatform = detected.platform,
+                                bilibiliDetails = parsed.bilibili,
+                                bilibiliCompletedQualityIds = emptySet(),
                             )
                         }
-                        parseSupport.saveHistory(sourceUrl, result)
+                        val platformKey = com.qihe.clipflow.data.repository.PlatformRegistry
+                            .descriptor(detected.platform).historyKey
+                        parseSupport.saveHistory(platformKey, detected.normalizedInput, parsed)
                     }
                 },
                 onFailure = { error ->
@@ -194,6 +229,86 @@ open class PlatformParseViewModel(
 
     fun downloadItem(item: ContentItem) {
         parseSupport.startDownload(item)
+    }
+
+    // ==================== B 站分 P / 清晰度（合并入口内） ====================
+
+    fun detectedBilibiliDetails(): BilibiliVideoDetails? = _uiState.value.bilibiliDetails
+
+    /** 切换分 P：沿用 B 站规范链接（?p=n），重新走一次解析。 */
+    fun selectBilibiliPart(index: Int) {
+        val bvid = _uiState.value.bilibiliDetails?.bvid ?: return
+        val url = "https://www.bilibili.com/video/$bvid" + if (index > 0) "?p=${index + 1}" else ""
+        _uiState.update { it.copy(inputUrl = url) }
+        parse()
+    }
+
+    private var bilibiliDownloadJob: Job? = null
+    private var bilibiliNotificationKey: String? = null
+
+    fun downloadBilibiliQuality(qualityIndex: Int) {
+        val state = _uiState.value
+        val details = state.bilibiliDetails ?: return
+        val quality = details.qualities.getOrNull(qualityIndex) ?: return
+        if (quality.audioUrls.isEmpty()) {
+            _uiState.update { it.copy(error = "当前清晰度缺少音频，无法合成 MP4") }
+            return
+        }
+        bilibiliDownloadJob?.cancel()
+        bilibiliDownloadJob = viewModelScope.launch {
+            DownloadPillState.hide()
+            _uiState.update { it.copy(bilibiliDownload = null, showBilibiliDownloadDialog = true, error = null) }
+            val key = "bilibili_${System.currentTimeMillis()}"
+            bilibiliNotificationKey = key
+            val app = getApplication<Application>()
+            val title = state.parseTitle.ifBlank { "B 站视频" }
+            DownloadSessionTracker.begin(key)
+            DownloadForegroundService.start(app)
+            bilibiliDownloads.download(quality.streamUrls, quality.audioUrls, title) { progress ->
+                _uiState.update { it.copy(bilibiliDownload = progress) }
+                when {
+                    progress.isDownloading -> DownloadSessionTracker.update(progress.progress, progress.speedText)
+                    progress.isComplete -> {
+                        DownloadSessionTracker.finish(key)
+                        DownloadNotifier.complete(app, key, title)
+                        _uiState.update {
+                            it.copy(bilibiliCompletedQualityIds = it.bilibiliCompletedQualityIds + qualityIndex)
+                        }
+                        bilibiliNotificationKey = null
+                    }
+                    progress.error != null -> {
+                        DownloadSessionTracker.finish(key)
+                        DownloadNotifier.cancel(app, key)
+                        bilibiliNotificationKey = null
+                    }
+                }
+            }.onFailure { error ->
+                DownloadSessionTracker.finish(key)
+                DownloadNotifier.cancel(app, key)
+                bilibiliNotificationKey = null
+                DownloadPillState.hide()
+                _uiState.update {
+                    it.copy(error = error.message ?: "下载或合成失败，请稍后重试")
+                }
+            }
+        }
+    }
+
+    fun cancelBilibiliDownload() {
+        bilibiliDownloadJob?.cancel()
+        bilibiliDownloadJob = null
+        bilibiliNotificationKey?.let {
+            DownloadSessionTracker.finish(it)
+            DownloadNotifier.cancel(getApplication(), it)
+        }
+        bilibiliNotificationKey = null
+        DownloadPillState.hide()
+        _uiState.update { it.copy(bilibiliDownload = null, showBilibiliDownloadDialog = false) }
+    }
+
+    fun dismissBilibiliDownload() {
+        DownloadPillState.hide()
+        _uiState.update { it.copy(bilibiliDownload = null, showBilibiliDownloadDialog = false) }
     }
 
     fun downloadBackupUrl(url: String, label: String) {

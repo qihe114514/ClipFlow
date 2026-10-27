@@ -38,17 +38,23 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.MessageSquare
+import com.composables.icons.lucide.Music
 import com.composables.icons.lucide.Music2
 import com.composables.icons.lucide.Palette
 import com.composables.icons.lucide.Pause
 import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.QrCode
 import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.Repeat
+import com.composables.icons.lucide.Repeat1
 import com.composables.icons.lucide.RotateCcw
 import com.composables.icons.lucide.Scale
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.ShieldCheck
+import com.composables.icons.lucide.Shuffle
+import com.composables.icons.lucide.SkipBack
+import com.composables.icons.lucide.SkipForward
 import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Trash2
@@ -93,6 +99,7 @@ object ClipFlowIcons {
     val Image = Lucide.Image
     val Images = Lucide.Images
     val Audio = Lucide.Music2
+    val Music = Lucide.Music
     val Film = Lucide.Film
     val Clapperboard = Lucide.Clapperboard
 
@@ -137,6 +144,13 @@ object ClipFlowIcons {
     val VolumeOn = Lucide.Volume2
     val VolumeOff = Lucide.VolumeX
     val Expand = Lucide.Maximize
+
+    // 播放器控制（与 Apple Music 的控制条语义一致）
+    val Previous = Lucide.SkipBack
+    val Next = Lucide.SkipForward
+    val Shuffle = Lucide.Shuffle
+    val RepeatAll = Lucide.Repeat
+    val RepeatOne = Lucide.Repeat1
 
     val Message = Lucide.MessageSquare
     val QrCode = Lucide.QrCode

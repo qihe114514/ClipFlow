@@ -22,3 +22,7 @@ val XiaohongshuAccent = Color(0xFFFF3B5C)
 val VideoTypeBadge = Color(0xFF4A90D9)
 val ImageTypeBadge = Color(0xFF4CAF50)
 val LiveTypeBadge = Color(0xFFE040FB)
+
+// 音乐平台色（网易云红 / 通用音乐品红）
+val NeteaseAccent = Color(0xFFE23A34)
+val MusicAccent = Color(0xFFFA2C56)

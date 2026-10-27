@@ -48,11 +48,9 @@ import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.component.SecondaryPageSection
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
-import com.qihe.clipflow.ui.douyin.DouyinViewModel
-import com.qihe.clipflow.ui.parser.PlatformParseViewModel
+import com.qihe.clipflow.ui.video.VideoParseViewModel
 import com.qihe.clipflow.ui.theme.DouyinAccent
 import com.qihe.clipflow.ui.theme.XiaohongshuAccent
-import com.qihe.clipflow.ui.xiaohongshu.XiaohongshuViewModel
 import java.util.*
 
 
@@ -235,18 +233,12 @@ fun HistoryScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.toggleItemSelection(item.id)
                                 } else {
-                                    // 重置目标平台解析页的一次性链接门控，确保用户主动点击的历史记录能再次触发解析
+                                    // 重置视频解析页的一次性链接门控，确保用户主动点击的历史记录能再次触发解析
                                     val activity = context as? ComponentActivity
-                                    val targetViewModel: PlatformParseViewModel? = when (item.platform) {
-                                        "douyin" -> activity?.let {
-                                            ViewModelProvider(it)[DouyinViewModel::class.java]
-                                        }
-                                        "xiaohongshu" -> activity?.let {
-                                            ViewModelProvider(it)[XiaohongshuViewModel::class.java]
-                                        }
-                                        else -> null
+                                    activity?.let {
+                                        ViewModelProvider(it)[VideoParseViewModel::class.java]
+                                            .resetSourceGate()
                                     }
-                                    targetViewModel?.resetSourceGate()
                                     navController.navigateToPrimary(
                                         historyDestinationRoute(item.platform, item.url)
                                     )

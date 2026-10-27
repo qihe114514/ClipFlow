@@ -71,7 +71,7 @@ data class SettingsUiState(
     val imageSavePath: String = "",
     val audioSavePath: String = "",
     val defaultPage: String = "home",
-    val bottomBarOrder: List<String> = listOf("home", "douyin", "xiaohongshu", "bilibili")
+    val bottomBarOrder: List<String> = listOf("home", "video", "music")
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -219,7 +219,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    listOf("home" to "主页", "douyin" to "抖音", "xiaohongshu" to "小红书", "bilibili" to "B站").forEach { (key, label) ->
+                    listOf("home" to "主页", "video" to "视频", "music" to "音乐").forEach { (key, label) ->
                         val selected = uiState.defaultPage == key
                         LiquidButton(
                             onClick = { viewModel.setDefaultPage(key) },

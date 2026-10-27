@@ -51,7 +51,7 @@ import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.ClipFlowMotion
 import com.qihe.clipflow.ui.theme.DouyinAccent
-import com.qihe.clipflow.ui.theme.XiaohongshuAccent
+import com.qihe.clipflow.ui.theme.NeteaseAccent
 
 private data class Feature(
     val title: String,
@@ -60,10 +60,10 @@ private data class Feature(
 )
 
 private val features = listOf(
-    Feature("无水印解析", "原画品质下载", ClipFlowIcons.Sparkles),
-    Feature("实况支持", "Live Photo 完整保存", ClipFlowIcons.Film),
-    Feature("相册入库", "自动归入系统相册", ClipFlowIcons.Images),
-    Feature("Material You", "跟随系统壁纸变色", ClipFlowIcons.Palette),
+    Feature("一键识别平台", "粘贴链接自动分流", ClipFlowIcons.Sparkles),
+    Feature("逐字歌词", "下载即封装封面", ClipFlowIcons.Music),
+    Feature("批量下载", "整张歌单一次搞定", ClipFlowIcons.Download),
+    Feature("应用内播放器", "Apple Music 风格", ClipFlowIcons.Play),
     Feature("历史回溯", "解析记录永不丢失", ClipFlowIcons.History),
 )
 
@@ -102,25 +102,24 @@ fun HomeScreen(navController: NavHostController) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-
         Spacer(Modifier.height(34.dp))
 
         HomePlatformCard(
-            title = "抖音解析",
-            subtitle = "视频 · 图集 · 实况",
+            title = "视频解析",
+            subtitle = "抖音 · 小红书 · B 站，粘贴即识别",
             icon = ClipFlowIcons.DouyinBrand,
             accent = DouyinAccent,
-            onClick = { navController.navigate(Screen.Douyin.route) },
+            onClick = { navController.navigate(Screen.Video.route) },
         )
 
         Spacer(Modifier.height(14.dp))
 
         HomePlatformCard(
-            title = "小红书解析",
-            subtitle = "图片 · 视频无水印",
-            icon = ClipFlowIcons.Xiaohongshu,
-            accent = XiaohongshuAccent,
-            onClick = { navController.navigate(Screen.Xiaohongshu.route) },
+            title = "音乐解析",
+            subtitle = "网易云 · 批量下载 · 逐字歌词",
+            icon = ClipFlowIcons.Music,
+            accent = NeteaseAccent,
+            onClick = { navController.navigate(Screen.Music.route) },
         )
 
         Spacer(Modifier.height(30.dp))

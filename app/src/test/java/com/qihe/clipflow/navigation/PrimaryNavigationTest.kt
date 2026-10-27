@@ -9,10 +9,10 @@ class PrimaryNavigationTest {
     @Test
     fun orderedItemsFiltersUnknownAndDuplicateKeys() {
         val routes = orderedBottomNavItems(
-            listOf("xiaohongshu", "missing", "xiaohongshu", "home")
+            listOf("music", "missing", "music", "home")
         ).map { it.route }
 
-        assertEquals(listOf("xiaohongshu", "home", "douyin", "bilibili"), routes)
+        assertEquals(listOf("music", "home", "video"), routes)
     }
 
     @Test
@@ -25,21 +25,30 @@ class PrimaryNavigationTest {
     @Test
     fun primaryPageIndexUsesZeroForUnknownRoutes() {
         assertEquals(0, primaryPageIndex("missing", bottomNavItems))
-        assertEquals(1, primaryPageIndex("douyin", bottomNavItems))
+        assertEquals(1, primaryPageIndex("video", bottomNavItems))
     }
 
     @Test
-    fun historyDestinationUsesTheRecordedPlatformRoute() {
-        assertEquals(Screen.Bilibili.route, historyPlatformRoute("bilibili"))
-        assertEquals(Screen.Douyin.route, historyPlatformRoute("douyin"))
+    fun historyDestinationCollapsesEveryVideoPlatformIntoOneEntry() {
+        assertEquals(Screen.Video.route, historyPlatformRoute("bilibili"))
+        assertEquals(Screen.Video.route, historyPlatformRoute("douyin"))
+        assertEquals(Screen.Video.route, historyPlatformRoute("xiaohongshu"))
         assertEquals(Screen.Home.route, historyPlatformRoute("unknown"))
     }
 
     @Test
-    fun persistedThreeTabOrderStillProducesAllFourTabs() {
+    fun historyDestinationKeepsTheSourceUrlForReparsing() {
+        // Android 的 Uri.encode 在本地 JVM 单测里不可用（会抛 Stub!），
+        // 因此这里只校验路由构造函数的拼装规则，不实际调用它。
+        assertEquals("video", Screen.Video.route)
+        assertEquals("video?sourceUrl={sourceUrl}", Screen.Video.destinationRoute)
+    }
+
+    @Test
+    fun persistedPartialOrderStillProducesEveryTab() {
         assertEquals(
-            listOf("home", "douyin", "xiaohongshu", "bilibili"),
-            orderedBottomNavItems(listOf("home", "douyin", "xiaohongshu")).map { it.route },
+            listOf("home", "video", "music"),
+            orderedBottomNavItems(listOf("home", "video")).map { it.route },
         )
     }
 
@@ -50,17 +59,17 @@ class PrimaryNavigationTest {
         assertTrue(isSecondaryRoute(Screen.About.route))
         assertTrue(isSecondaryRoute(Screen.OpenSource.route))
         assertFalse(isSecondaryRoute(Screen.Home.route))
-        assertFalse(isSecondaryRoute(Screen.Douyin.route))
-        assertFalse(isSecondaryRoute(Screen.Bilibili.route))
+        assertFalse(isSecondaryRoute(Screen.Video.route))
+        assertFalse(isSecondaryRoute(Screen.Music.route))
     }
 
     @Test
     fun historyRequestsUseFreshPrimaryNavigationState() {
-        val bilibili = primaryNavigationOptions(
-            "bilibili?sourceUrl=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1abc"
+        val video = primaryNavigationOptions(
+            "video?sourceUrl=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1abc"
         )
         val douyin = primaryNavigationOptions(
-            "douyin?sourceUrl=https%3A%2F%2Fwww.douyin.com%2Fvideo%2F123"
+            "video?sourceUrl=https%3A%2F%2Fwww.douyin.com%2Fvideo%2F123"
         )
 
         assertEquals(
@@ -69,9 +78,9 @@ class PrimaryNavigationTest {
                 launchSingleTop = false,
                 restoreState = false,
             ),
-            bilibili,
+            video,
         )
-        assertEquals(bilibili, douyin)
+        assertEquals(video, douyin)
     }
 
     @Test
@@ -82,7 +91,7 @@ class PrimaryNavigationTest {
                 launchSingleTop = true,
                 restoreState = false,
             ),
-            primaryNavigationOptions(Screen.Douyin.route),
+            primaryNavigationOptions(Screen.Video.route),
         )
     }
 }

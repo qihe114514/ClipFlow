@@ -100,3 +100,32 @@ object PlatformRegistry {
         }
     }
 }
+
+/**
+ * 合并入口的平台识别：粘贴任意受支持平台的链接，判断它属于哪个解析器。
+ * 保持纯函数以便单测，不触碰网络与 Android 框架。
+ */
+object PlatformMatcher {
+
+    private val bilibiliHosts = listOf("bilibili.com", "b23.tv")
+    private val douyinHosts = listOf("douyin.com", "iesdouyin.com")
+    private val xiaohongshuHosts = listOf("xhslink.com", "xiaohongshu.com")
+
+    /** 平台识别顺序：短链域名优先，避免分享文本里混杂多个域名时误判。 */
+    private val ordered: List<Pair<SupportedPlatform, List<String>>> = listOf(
+        SupportedPlatform.XIAOHONGSHU to xiaohongshuHosts,
+        SupportedPlatform.BILIBILI to bilibiliHosts,
+        SupportedPlatform.DOUYIN to douyinHosts,
+    )
+
+    fun detect(rawInput: String?): SupportedPlatform? {
+        val value = rawInput?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        return ordered.firstOrNull { (_, hosts) ->
+            hosts.any { host -> value.contains(host, ignoreCase = true) }
+        }?.first
+    }
+
+    /** 该入口是否支持这条输入（用于输入框提示与错误文案）。 */
+    fun supports(rawInput: String?): Boolean = detect(rawInput) != null
+}

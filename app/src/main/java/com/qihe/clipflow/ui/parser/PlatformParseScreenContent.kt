@@ -51,6 +51,10 @@ fun PlatformParseScreenContent(
     onParseRouteChange: ((DouyinParseRoute) -> Unit)? = null,
     onDismissDownloadDialog: (background: Boolean) -> Unit,
     onCancelDownload: (() -> Unit)? = null,
+    /** 为 false 时隐藏通用下载项（B 站等需要专用合流下载的平台）。 */
+    showDownloadOptions: Boolean = true,
+    inputFooter: (@Composable () -> Unit)? = null,
+    resultFooter: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -75,6 +79,10 @@ fun PlatformParseScreenContent(
                 )
             }
 
+            inputFooter?.let { footer ->
+                item(key = "input_footer") { footer() }
+            }
+
             uiState.error?.let { message ->
                 item(key = "error") { ParseErrorCard(message) }
             }
@@ -97,14 +105,19 @@ fun PlatformParseScreenContent(
                         previewItems = items
                     )
                 }
-                item(key = "download_card") {
-                    DownloadOptionsCard(
-                        items = items,
-                        downloadStates = uiState.downloadStates,
-                        onDownload = onDownload,
-                        videoBackups = uiState.videoBackups,
-                        onDownloadBackupUrl = onDownloadBackupUrl
-                    )
+                if (showDownloadOptions) {
+                    item(key = "download_card") {
+                        DownloadOptionsCard(
+                            items = items,
+                            downloadStates = uiState.downloadStates,
+                            onDownload = onDownload,
+                            videoBackups = uiState.videoBackups,
+                            onDownloadBackupUrl = onDownloadBackupUrl
+                        )
+                    }
+                }
+                resultFooter?.let { footer ->
+                    item(key = "result_footer") { footer() }
                 }
             }
 

@@ -8,7 +8,13 @@ import androidx.navigation.NavHostController
 
 sealed class Screen(val route: String) {
     data object Home : Screen("home")
-    data object Douyin : Screen("douyin") {
+
+    /**
+     * 抖音 / 小红书 / B 站合并后的唯一视频解析入口。
+     * 粘贴任意平台的链接后由 [com.qihe.clipflow.data.repository.PlatformRegistry]
+     * 自动识别平台，因此这里不再按平台分路由。
+     */
+    data object Video : Screen("video") {
         const val sourceUrlArgument = "sourceUrl"
         val destinationRoute = "$route?$sourceUrlArgument={$sourceUrlArgument}"
 
@@ -16,20 +22,13 @@ sealed class Screen(val route: String) {
             return "$route?$sourceUrlArgument=${Uri.encode(sourceUrl)}"
         }
     }
-    data object Xiaohongshu : Screen("xiaohongshu") {
+
+    data object Music : Screen("music") {
         const val sourceUrlArgument = "sourceUrl"
         val destinationRoute = "$route?$sourceUrlArgument={$sourceUrlArgument}"
 
         fun withSourceUrl(sourceUrl: String): String {
             return "$route?$sourceUrlArgument=${Uri.encode(sourceUrl)}"
-        }
-    }
-    data object Bilibili : Screen("bilibili") {
-        const val sourceUrlArgument = "sourceUrl"
-        val destinationRoute = "$route?$sourceUrlArgument={$sourceUrlArgument}"
-
-        fun withSourceUrl(sourceUrl: String): String {
-            return "$route?" + sourceUrlArgument + "=" + Uri.encode(sourceUrl)
         }
     }
     data object History : Screen("history")
@@ -54,22 +53,16 @@ val bottomNavItems = listOf(
         unselectedIcon = ClipFlowIcons.Home
     ),
     BottomNavItem(
-        label = "抖音",
-        route = Screen.Douyin.route,
+        label = "视频解析",
+        route = Screen.Video.route,
         selectedIcon = ClipFlowIcons.DouyinLine,
         unselectedIcon = ClipFlowIcons.DouyinLine
     ),
     BottomNavItem(
-        label = "小红书",
-        route = Screen.Xiaohongshu.route,
-        selectedIcon = ClipFlowIcons.Xiaohongshu,
-        unselectedIcon = ClipFlowIcons.Xiaohongshu
-    ),
-    BottomNavItem(
-        label = "B站",
-        route = Screen.Bilibili.route,
-        selectedIcon = ClipFlowIcons.BilibiliLine,
-        unselectedIcon = ClipFlowIcons.BilibiliLine
+        label = "音乐解析",
+        route = Screen.Music.route,
+        selectedIcon = ClipFlowIcons.Audio,
+        unselectedIcon = ClipFlowIcons.Audio
     )
 )
 
@@ -82,6 +75,24 @@ val secondaryRoutes = setOf(
 )
 
 fun isSecondaryRoute(route: String?): Boolean = route in secondaryRoutes
+
+/**
+ * 历史记录里保存的平台键（douyin / xiaohongshu / bilibili）在合并入口后
+ * 统一落到视频解析页；平台字段本身仍用于展示图标与筛选。
+ */
+fun historyPlatformRoute(platform: String): String {
+    return when (platform) {
+        "douyin", "xiaohongshu", "bilibili" -> Screen.Video.route
+        else -> Screen.Home.route
+    }
+}
+
+fun historyDestinationRoute(platform: String, sourceUrl: String): String {
+    return when (historyPlatformRoute(platform)) {
+        Screen.Video.route -> Screen.Video.withSourceUrl(sourceUrl)
+        else -> Screen.Home.route
+    }
+}
 
 fun orderedBottomNavItems(
     order: List<String>,
@@ -98,24 +109,6 @@ fun orderedBottomNavItems(
 
 fun primaryPageIndex(route: String?, items: List<BottomNavItem>): Int {
     return items.indexOfFirst { it.route == route }.coerceAtLeast(0)
-}
-
-fun historyPlatformRoute(platform: String): String {
-    return when (platform) {
-        Screen.Douyin.route -> Screen.Douyin.route
-        Screen.Xiaohongshu.route -> Screen.Xiaohongshu.route
-        Screen.Bilibili.route -> Screen.Bilibili.route
-        else -> Screen.Home.route
-    }
-}
-
-fun historyDestinationRoute(platform: String, sourceUrl: String): String {
-    return when (historyPlatformRoute(platform)) {
-        Screen.Douyin.route -> Screen.Douyin.withSourceUrl(sourceUrl)
-        Screen.Xiaohongshu.route -> Screen.Xiaohongshu.withSourceUrl(sourceUrl)
-        Screen.Bilibili.route -> Screen.Bilibili.withSourceUrl(sourceUrl)
-        else -> Screen.Home.route
-    }
 }
 
 data class PrimaryNavigationOptions(
@@ -159,6 +152,7 @@ enum class SharedLinkPlatform {
     DOUYIN,
     XIAOHONGSHU,
     BILIBILI,
+    NETEASE_MUSIC,
 }
 
 /** 纯函数：根据分享文本判断目标平台，便于单测。 */
@@ -169,17 +163,22 @@ fun classifySharedLink(text: String?): SharedLinkPlatform? {
         value.contains("douyin.com") || value.contains("iesdouyin.com") -> SharedLinkPlatform.DOUYIN
         value.contains("xhslink.com") || value.contains("xiaohongshu.com") -> SharedLinkPlatform.XIAOHONGSHU
         value.contains("bilibili.com") || value.contains("b23.tv") -> SharedLinkPlatform.BILIBILI
+        value.contains("music.163.com") || value.contains("163cn.tv") -> SharedLinkPlatform.NETEASE_MUSIC
         else -> null
     }
 }
 
-/** 把系统分享的文本映射到对应平台的一次性解析路由；无法识别时返回 null。 */
+/**
+ * 把系统分享的文本映射到对应解析页的一次性解析路由；无法识别时返回 null。
+ * 音乐链接会连同分享文案一起带过去，由音乐页自己解析出真实 id。
+ */
 fun sharedTextDestination(text: String?): String? {
     val value = text?.trim().orEmpty()
     return when (classifySharedLink(value)) {
-        SharedLinkPlatform.DOUYIN -> Screen.Douyin.withSourceUrl(value)
-        SharedLinkPlatform.XIAOHONGSHU -> Screen.Xiaohongshu.withSourceUrl(value)
-        SharedLinkPlatform.BILIBILI -> Screen.Bilibili.withSourceUrl(value)
+        SharedLinkPlatform.DOUYIN,
+        SharedLinkPlatform.XIAOHONGSHU,
+        SharedLinkPlatform.BILIBILI -> Screen.Video.withSourceUrl(value)
+        SharedLinkPlatform.NETEASE_MUSIC -> Screen.Music.withSourceUrl(value)
         null -> null
     }
 }

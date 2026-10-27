@@ -5,7 +5,7 @@ import org.junit.Test
 
 class BottomBarOrderParsingTest {
 
-    private val defaults = listOf("home", "douyin", "xiaohongshu", "bilibili")
+    private val defaults = listOf("home", "video", "music")
 
     @Test
     fun nullOrBlankFallsBackToDefaults() {
@@ -28,16 +28,30 @@ class BottomBarOrderParsingTest {
     @Test
     fun validOrderIsPreserved() {
         assertEquals(
-            listOf("bilibili", "home", "douyin"),
-            parseBottomBarOrder("[\"bilibili\",\"home\",\"douyin\"]"),
+            listOf("music", "home", "video"),
+            parseBottomBarOrder("[\"music\",\"home\",\"video\"]"),
         )
     }
 
     @Test
     fun duplicatesAndBlankEntriesAreRemoved() {
         assertEquals(
-            listOf("home", "douyin"),
-            parseBottomBarOrder("[\"home\",\" \",\"home\",\"douyin\"]"),
+            listOf("home", "video"),
+            parseBottomBarOrder("[\"home\",\" \",\"home\",\"video\"]"),
         )
+    }
+
+    @Test
+    fun legacyPlatformKeysCollapseIntoTheUnifiedVideoEntry() {
+        // 4.2.x 及更早版本把三个视频平台当作独立标签保存。
+        assertEquals(
+            listOf("home", "video", "music"),
+            parseBottomBarOrder("[\"home\",\"douyin\",\"xiaohongshu\",\"bilibili\",\"music\"]"),
+        )
+    }
+
+    @Test
+    fun legacySinglePlatformKeyStillMapsToVideo() {
+        assertEquals(listOf("video"), parseBottomBarOrder("[\"bilibili\"]"))
     }
 }

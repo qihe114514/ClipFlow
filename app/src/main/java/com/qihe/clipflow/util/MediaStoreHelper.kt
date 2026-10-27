@@ -30,18 +30,24 @@ object MediaStoreHelper {
     /**
      * 保存结果：uri 非空表示成功；否则 error 说明原因。
      * customTreeUri 非空时只写自定义目录，失败不会回退到媒体库（避免“设置无效”的静默行为）。
+     *
+     * @param title 音频的标题（仅音频有效），写入 MediaStore 供系统音乐库展示；
+     *   封面与歌词已经写进文件的 ID3 标签，系统播放器会自行读取。
+     * @param artist 音频的艺术家（仅音频有效）。
      */
     suspend fun saveToGallery(
         context: Context,
         sourceFile: File,
         type: ContentType,
-        customTreeUri: String? = null
+        customTreeUri: String? = null,
+        title: String? = null,
+        artist: String? = null,
     ): SaveOutcome = withContext(Dispatchers.IO) {
         if (!customTreeUri.isNullOrBlank()) {
             return@withContext saveToCustomTree(context, sourceFile, customTreeUri)
         }
         val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveUsingMediaStore(context, sourceFile, type)
+            saveUsingMediaStore(context, sourceFile, type, title, artist)
         } else {
             saveUsingLegacy(context, sourceFile, type)
         }
@@ -85,7 +91,9 @@ object MediaStoreHelper {
     private fun saveUsingMediaStore(
         context: Context,
         sourceFile: File,
-        type: ContentType
+        type: ContentType,
+        title: String? = null,
+        artist: String? = null,
     ): Uri? {
         val isAudio = type == ContentType.AUDIO
         val contentValues = ContentValues().apply {
@@ -97,6 +105,13 @@ object MediaStoreHelper {
                         MediaStore.Audio.Media.RELATIVE_PATH,
                         "${Environment.DIRECTORY_MUSIC}/ClipFlow"
                     )
+                    // 系统音乐库用这两列展示曲目信息；ID3 里也有一份，供其他播放器读取。
+                    title?.takeIf { it.isNotBlank() }?.let {
+                        put(MediaStore.Audio.Media.TITLE, it)
+                    }
+                    artist?.takeIf { it.isNotBlank() }?.let {
+                        put(MediaStore.Audio.Media.ARTIST, it)
+                    }
                 }
                 type == ContentType.VIDEO || type == ContentType.LIVE_VIDEO -> {
                     put(MediaStore.Video.Media.DISPLAY_NAME, sourceFile.name)

@@ -7,12 +7,14 @@ import androidx.compose.foundation.pager.rememberPagerState
 import android.widget.Toast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -47,6 +49,9 @@ import com.qihe.clipflow.ui.component.blurExtraFor
 import com.qihe.clipflow.ui.component.glassEffectsFor
 import com.qihe.clipflow.ui.component.wallpaperContrastScale
 import com.qihe.clipflow.ui.component.SecondaryPageEasing
+import com.qihe.clipflow.data.music.player.MusicPlayerHolder
+import com.qihe.clipflow.ui.music.player.MiniPlayerBar
+import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,7 +73,7 @@ fun ClipFlowNavHost() {
         if (target != null) {
             navController.navigateToPrimary(target)
         } else {
-            Toast.makeText(context, "未识别到支持的抖音 / 小红书 / B 站链接", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "未识别到支持的抖音 / 小红书 / B 站 / 网易云链接", Toast.LENGTH_SHORT).show()
         }
         IncomingShare.consume()
     }
@@ -146,11 +151,18 @@ fun ClipFlowNavHost() {
     val primaryPagerState = rememberPrimaryPagerState(pagerState)
     val pagerStateHolder = rememberSaveableStateHolder()
     val currentSourceUrl = when (currentRoute) {
-        Screen.Douyin.route -> navBackStackEntry?.arguments?.getString(Screen.Douyin.sourceUrlArgument)
-        Screen.Xiaohongshu.route -> navBackStackEntry?.arguments?.getString(Screen.Xiaohongshu.sourceUrlArgument)
-        Screen.Bilibili.route -> navBackStackEntry?.arguments?.getString(Screen.Bilibili.sourceUrlArgument)
+        Screen.Video.route -> navBackStackEntry?.arguments?.getString(Screen.Video.sourceUrlArgument)
         else -> null
     }
+    val currentMusicSource = when (currentRoute) {
+        Screen.Music.route -> navBackStackEntry?.arguments?.getString(Screen.Music.sourceUrlArgument)
+        else -> null
+    }
+
+    // ========== 全屏播放器（覆盖在导航之上，底栏与顶栏随之隐藏） ==========
+    val musicPlayer = remember { MusicPlayerHolder.get(context) }
+    val playerState by musicPlayer.state.collectAsState()
+    var showFullPlayer by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(currentRoute, primaryRoutes) {
         val targetPage = primaryRoutes.indexOf(currentRoute)
@@ -229,6 +241,7 @@ fun ClipFlowNavHost() {
                         stateHolder = pagerStateHolder,
                         currentRoute = currentRoute,
                         sourceUrl = currentSourceUrl,
+                        musicSource = currentMusicSource,
                         visible = true,
                         interactive = currentRoute in primaryRoutes,
                     )
@@ -284,9 +297,9 @@ fun ClipFlowNavHost() {
                             Spacer(Modifier.fillMaxSize())
                         }
                         composable(
-                            route = Screen.Douyin.destinationRoute,
+                            route = Screen.Video.destinationRoute,
                             arguments = listOf(
-                                navArgument(Screen.Douyin.sourceUrlArgument) {
+                                navArgument(Screen.Video.sourceUrlArgument) {
                                     type = NavType.StringType
                                     nullable = true
                                     defaultValue = null
@@ -294,19 +307,9 @@ fun ClipFlowNavHost() {
                             )
                         ) { Spacer(Modifier.fillMaxSize()) }
                         composable(
-                            route = Screen.Xiaohongshu.destinationRoute,
+                            route = Screen.Music.destinationRoute,
                             arguments = listOf(
-                                navArgument(Screen.Xiaohongshu.sourceUrlArgument) {
-                                    type = NavType.StringType
-                                    nullable = true
-                                    defaultValue = null
-                                }
-                            )
-                        ) { Spacer(Modifier.fillMaxSize()) }
-                        composable(
-                            route = Screen.Bilibili.destinationRoute,
-                            arguments = listOf(
-                                navArgument(Screen.Bilibili.sourceUrlArgument) {
+                                navArgument(Screen.Music.sourceUrlArgument) {
                                     type = NavType.StringType
                                     nullable = true
                                     defaultValue = null
@@ -344,16 +347,8 @@ fun ClipFlowNavHost() {
                     speedText = pillSpeed,
                     visible = pillVisible,
                     onClick = {
-                        val route = when (DownloadPillState.sourceRoute) {
-                            "xiaohongshu" -> Screen.Xiaohongshu.route
-                            "bilibili" -> Screen.Bilibili.route
-                            else -> Screen.Douyin.route
-                        }
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        // 合并入口后所有视频下载都归到视频解析页。
+                        navController.navigateToPrimary(Screen.Video.route)
                         DownloadPillState.performClick()
                     },
                     modifier = Modifier
@@ -366,7 +361,7 @@ fun ClipFlowNavHost() {
             }
         }
 
-        if (showTopBarBlur) {
+        if (showTopBarBlur && !showFullPlayer) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -380,7 +375,7 @@ fun ClipFlowNavHost() {
             }
         }
 
-        if (showTopBar) {
+        if (showTopBar && !showFullPlayer) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -397,7 +392,7 @@ fun ClipFlowNavHost() {
             }
         }
 
-        if (showBottomBar) {
+        if (showBottomBar && !showFullPlayer) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -422,6 +417,41 @@ fun ClipFlowNavHost() {
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
+        }
+
+        // ========== 全局迷你播放条 ==========
+        // 放在导航层而不是音乐页里：切到视频/历史页时播放器仍在放，
+        // 用户需要随时能暂停或回到播放器。
+        AnimatedVisibility(
+            visible = playerState.hasTrack && !showFullPlayer,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = if (showBottomBar) 92.dp else 20.dp),
+        ) {
+            MiniPlayerBar(
+                state = playerState,
+                onExpand = { showFullPlayer = true },
+                onTogglePlay = musicPlayer::togglePlayPause,
+            )
+        }
+
+        // ========== 全屏播放器（Apple Music 风格） ==========
+        // 系统返回键先收起播放器，而不是退出应用。
+        BackHandler(enabled = showFullPlayer) { showFullPlayer = false }
+        AnimatedVisibility(
+            visible = showFullPlayer && playerState.hasTrack,
+            enter = slideInVertically(tween(320, easing = SecondaryPageEasing)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(tween(280, easing = SecondaryPageEasing)) { it } + fadeOut(tween(180)),
+        ) {
+            MusicPlayerScreen(
+                player = musicPlayer,
+                state = playerState,
+                onBack = { showFullPlayer = false },
+            )
         }
         }
     }

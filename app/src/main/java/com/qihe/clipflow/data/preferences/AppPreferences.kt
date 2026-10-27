@@ -8,7 +8,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "clipflow_settings")
-private val defaultBottomBarOrder = listOf("home", "douyin", "xiaohongshu", "bilibili")
+private val defaultBottomBarOrder = listOf("home", "video", "music")
+
+/**
+ * 旧版本按平台分页时持久化的路由键。
+ * 视频解析合并成一个入口后，三个平台键都要映射到 video，
+ * 否则老用户升级后底栏会缺项（他们存的是 douyin/xiaohongshu/bilibili）。
+ */
+private val legacyRouteAliases = mapOf(
+    "douyin" to "video",
+    "xiaohongshu" to "video",
+    "bilibili" to "video",
+)
+
+internal fun normalizeLegacyRoute(route: String): String = legacyRouteAliases[route] ?: route
 
 /**
  * 解析底栏顺序配置。任何非法输入（null/空/非 JSON/空数组）都回退到全部默认页，
@@ -22,6 +35,7 @@ internal fun parseBottomBarOrder(raw: String?): List<String> {
     val cleaned = parsed.orEmpty()
         .mapNotNull { it?.trim() }
         .filter { it.isNotBlank() }
+        .map(::normalizeLegacyRoute)
         .distinct()
     return cleaned.ifEmpty { defaultBottomBarOrder }
 }
@@ -83,7 +97,8 @@ class AppPreferences(private val context: Context) {
     }
 
     val defaultPage: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[KEY_DEFAULT_PAGE] ?: "home"
+        // 老版本可能把默认页存成 douyin / xiaohongshu / bilibili，统一映射到合并入口。
+        normalizeLegacyRoute(prefs[KEY_DEFAULT_PAGE] ?: "home")
     }
 
     val bottomBarOrder: Flow<List<String>> = context.dataStore.data.map { prefs ->

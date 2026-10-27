@@ -43,9 +43,8 @@ import com.qihe.clipflow.ui.theme.ClipFlowMotion
 
 private fun titleFor(route: String?): String = when (route) {
     Screen.Home.route -> "首页"
-    Screen.Douyin.route -> "抖音解析"
-    Screen.Bilibili.route -> "Bilibili"
-    Screen.Xiaohongshu.route -> "小红书解析"
+    Screen.Video.route -> "视频解析"
+    Screen.Music.route -> "音乐解析"
     Screen.History.route -> "解析历史"
     Screen.Settings.route -> "设置"
     Screen.Personalization.route -> "个性化"
@@ -103,16 +102,16 @@ fun ClipFlowTopBar(
         },
         actions = {
             if (!isDetailPage) {
+                // B 站账号入口常驻：视频解析合并后不再有独立的 B 站页，
+                // 但登录态仍然是 B 站高清解析的前置条件，所以固定在顶栏。
+                BilibiliAccountAction()
+                Spacer(Modifier.width(8.dp))
                 GlassIconButton(
                     icon = ClipFlowIcons.History,
                     contentDescription = "历史",
                     onClick = { navController.navigate(Screen.History.route) },
                 )
                 Spacer(Modifier.width(8.dp))
-                if (currentRoute == Screen.Bilibili.route) {
-                    BilibiliAccountAction()
-                    Spacer(Modifier.width(8.dp))
-                }
                 GlassIconButton(
                     icon = ClipFlowIcons.Settings,
                     contentDescription = "设置",
@@ -139,7 +138,7 @@ fun FloatingBottomBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bottomBarOrder by produceState(initialValue = listOf("home", "douyin", "xiaohongshu", "bilibili")) {
+    val bottomBarOrder by produceState(initialValue = bottomNavItems.map { it.route }) {
         prefs.bottomBarOrder.collect { value = it }
     }
     val items = orderedBottomNavItems(bottomBarOrder)
