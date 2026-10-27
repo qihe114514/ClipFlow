@@ -79,13 +79,29 @@ object QrcCipher {
         return inflate(out)
     }
 
+    /**
+     * 解压。
+     *
+     * 输出缓冲区必须按实际长度扩容：歌词的压缩比可以到 5~10 倍，
+     * 固定大小缓冲区会把长歌词静默截断成半份。
+     */
     private fun inflate(data: ByteArray): ByteArray? = runCatching {
         val inflater = java.util.zip.Inflater()
         try {
             inflater.setInput(data)
-            val buffer = ByteArray(data.size * 6 + 256)
-            val length = inflater.inflate(buffer)
-            if (length <= 0) null else buffer.copyOf(length)
+            val output = java.io.ByteArrayOutputStream(data.size * 4 + 256)
+            val buffer = ByteArray(8 * 1024)
+            while (!inflater.finished()) {
+                val length = inflater.inflate(buffer)
+                if (length == 0) {
+                    // 输入已耗尽但还没结束：数据不完整，直接判失败。
+                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                    continue
+                }
+                output.write(buffer, 0, length)
+            }
+            val bytes = output.toByteArray()
+            if (bytes.isEmpty()) null else bytes
         } finally {
             inflater.end()
         }

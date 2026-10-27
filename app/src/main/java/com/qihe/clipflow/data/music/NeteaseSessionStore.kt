@@ -5,6 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.google.gson.Gson
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -35,8 +38,19 @@ object NeteaseSessionStore {
     @Volatile
     private var cacheLoaded = false
 
+    /**
+     * 登录态的可观察副本。
+     *
+     * 顶栏账号按钮与音乐页是两个独立的 Compose 作用域，各自 remember 一份会话
+     * 会导致「顶栏登录后音乐页还显示未登录」。统一订阅这个 Flow 即可保持一致。
+     */
+    private val _session = MutableStateFlow<NeteaseSession?>(null)
+    val sessionFlow: StateFlow<NeteaseSession?> = _session.asStateFlow()
+
     fun initialize(context: Context) {
         appContext = context.applicationContext
+        // 启动时预热一次，让订阅者立刻拿到已保存的账号。
+        _session.value = session()
     }
 
     @Synchronized
@@ -60,6 +74,7 @@ object NeteaseSessionStore {
             }.getOrNull()
         }
         cacheLoaded = true
+        _session.value = cached
         return cached
     }
 
@@ -81,6 +96,7 @@ object NeteaseSessionStore {
                 .apply()
             cached = session
             cacheLoaded = true
+            _session.value = session
         }
     }
 
@@ -90,6 +106,7 @@ object NeteaseSessionStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(ENTRY).apply()
         cached = null
         cacheLoaded = true
+        _session.value = null
     }
 
     private fun cipher(mode: Int, iv: ByteArray?): Cipher {

@@ -24,6 +24,7 @@ fun MainPager(
     currentRoute: String?,
     sourceUrl: String?,
     musicSource: String? = null,
+    sourceToken: String = "",
     visible: Boolean,
     interactive: Boolean = visible,
 ) {
@@ -63,6 +64,7 @@ fun MainPager(
                     )
                     Screen.Music.route -> MusicScreen(
                         sourceUrl = musicSource.takeIf { currentRoute == route },
+                        sourceToken = sourceToken.takeIf { currentRoute == route } ?: "",
                     )
                 }
             }

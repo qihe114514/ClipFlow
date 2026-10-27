@@ -1,7 +1,6 @@
 package com.qihe.clipflow.data.music
 
 import com.google.gson.Gson
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.qihe.clipflow.util.AppHttp
 import kotlinx.coroutines.Dispatchers
@@ -28,8 +27,10 @@ class NeteaseApiClient(
 
     suspend fun search(keyword: String, limit: Int = 40, offset: Int = 0): Result<List<MusicTrack>> =
         io {
+            // 用 cloudsearch/pc 而不是 /api/search/get：后者返回的 album 只有
+            // picId、没有 picUrl，列表里的封面会全空。
             val json = getJson(
-                "/api/search/get",
+                "/api/cloudsearch/pc",
                 mapOf(
                     "s" to keyword,
                     "type" to "1",
@@ -100,13 +101,28 @@ class NeteaseApiClient(
 
     // ==================== 歌单 / 专辑 ====================
 
-    suspend fun playlist(playlistId: Long, trackLimit: Int = 1000): Result<MusicCollection> = io {
+    suspend fun playlist(playlistId: Long): Result<MusicCollection> = io {
+        // n 只影响内联返回的 tracks 数量；完整的曲目 id 列表在 trackIds 里，
+        // 大歌单（实测有 1268 首的）必须靠它补齐，否则会被静默截断。
         val json = getJson(
             "/api/v6/playlist/detail",
-            mapOf("id" to playlistId.toString(), "n" to trackLimit.toString()),
+            mapOf("id" to playlistId.toString(), "n" to "1000"),
         )
         val playlist = json.getAsJsonObject("playlist") ?: throw IOException("歌单不存在或不可见")
         val data = gson.fromJson(playlist, NeteasePlaylist::class.java)
+
+        val inline = data.tracks.orEmpty().map { it.toTrack() }.filter { it.id > 0 }
+        val orderedIds = playlist.getAsJsonArray("trackIds")
+            ?.mapNotNull { runCatching { it.asJsonObject.get("id")?.asLong }.getOrNull() }
+            .orEmpty()
+            .filter { it > 0 }
+
+        val tracks = when {
+            orderedIds.isEmpty() -> inline
+            orderedIds.size <= inline.size -> inline.sortedBy { orderedIds.indexOf(it.id) }
+            else -> loadSongsByIds(orderedIds)
+        }
+
         MusicCollection(
             id = data.id.takeIf { it > 0 } ?: playlistId,
             name = data.name.orEmpty().ifBlank { "歌单" },
@@ -114,10 +130,34 @@ class NeteaseApiClient(
             creator = data.creator?.nickname.orEmpty(),
             description = data.description.orEmpty(),
             trackCount = data.trackCount,
-            tracks = data.tracks.orEmpty().map { it.toTrack() }.filter { it.id > 0 },
+            tracks = tracks,
             type = MusicCollectionType.PLAYLIST,
             shareUrl = "https://music.163.com/playlist?id=$playlistId",
         )
+    }
+
+    /**
+     * 按 id 批量取歌曲详情，保持传入顺序。
+     *
+     * `/api/song/detail` 的单次上限实测是 201 首（请求 300 只回 201，
+     * 请求 1000 直接返回 0 首），所以按 200 分批——取 500 会静默丢掉一半。
+     * 单批失败只丢那一段，不至于整张歌单打不开。
+     */
+    private fun loadSongsByIds(ids: List<Long>): List<MusicTrack> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = LinkedHashMap<Long, MusicTrack>()
+        ids.chunked(SONG_DETAIL_BATCH).forEach { chunk ->
+            val json = runCatching {
+                getJson("/api/song/detail", mapOf("ids" to chunk.joinToString(",", "[", "]")))
+            }.getOrNull() ?: return@forEach
+            json.getAsJsonArray("songs")?.forEach { element ->
+                runCatching { gson.fromJson(element, NeteaseSong::class.java).toTrack() }
+                    .getOrNull()
+                    ?.takeIf { it.id > 0 }
+                    ?.let { byId[it.id] = it }
+            }
+        }
+        return ids.mapNotNull { byId[it] }
     }
 
     suspend fun album(albumId: Long): Result<MusicCollection> = io {
@@ -140,28 +180,19 @@ class NeteaseApiClient(
         )
     }
 
-    /** 账号歌单（含自建与收藏），登录后才有。 */
+    /**
+     * 账号歌单（自建 + 收藏），登录后才有。
+     *
+     * 只用 `/api/user/playlist`：它本身已同时返回自建与收藏歌单。
+     * 之前额外请求的 `/api/user/subplaylist` 实测返回 404「接口未找到」。
+     */
     suspend fun userPlaylists(userId: Long, limit: Int = 100): Result<List<MusicCollection>> = io {
-        val created = runCatching {
-            parsePlaylists(
-                getJson(
-                    "/api/user/playlist",
-                    mapOf("uid" to userId.toString(), "limit" to limit.toString(), "offset" to "0"),
-                )
+        parsePlaylists(
+            getJson(
+                "/api/user/playlist",
+                mapOf("uid" to userId.toString(), "limit" to limit.toString(), "offset" to "0"),
             )
-        }.getOrDefault(emptyList())
-        // 收藏歌单在另一个端点；任一失败都不影响自建歌单展示。
-        val subscribed = runCatching {
-            parsePlaylists(
-                getJson(
-                    "/api/user/subplaylist",
-                    mapOf("uid" to userId.toString(), "limit" to limit.toString(), "offset" to "0"),
-                )
-            )
-        }.getOrDefault(emptyList())
-        (created + subscribed)
-            .distinctBy { it.id }
-            .filter { it.id > 0 }
+        ).filter { it.id > 0 }
     }
 
     private fun parsePlaylists(json: JsonObject): List<MusicCollection> =
@@ -220,16 +251,10 @@ class NeteaseApiClient(
         }
     }
 
-    /** 仅用于单测：把搜索结果 JSON 直接交给解析逻辑。 */
-    internal fun parseSearchJson(body: String): List<MusicTrack> {
-        val json = gson.fromJson(body, JsonElement::class.java).asJsonObject
-        return json.getAsJsonObject("result")?.getAsJsonArray("songs")
-            ?.mapNotNull { runCatching { gson.fromJson(it, NeteaseSong::class.java).toTrack() }.getOrNull() }
-            ?.filter { it.id > 0 }
-            .orEmpty()
-    }
-
     private companion object {
+        /** `/api/song/detail` 单次请求的 id 上限（实测 201，取 200 留余量）。 */
+        const val SONG_DETAIL_BATCH = 200
+
         const val BASE = "https://music.163.com"
         const val REFERER = "https://music.163.com/"
         const val UA =

@@ -1,9 +1,6 @@
 package com.qihe.clipflow.ui.music.lyric
 
 import android.os.Build
-import com.qihe.clipflow.data.preferences.AppPreferences
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 /**
  * 歌词渲染档位。
@@ -47,11 +44,20 @@ object DevicePerformanceDetector {
     private const val LOW_CORE_COUNT = 4
     private const val LOW_MAX_KHZ = 1_800_000
 
-    fun detect(): DevicePerformance = classify(
-        coreCount = Runtime.getRuntime().availableProcessors(),
-        maxFrequencyKhz = maxCpuFrequencyKhz(),
-        isLowRamDevice = false,
-    )
+    /**
+     * 结果缓存在进程内：读 sysfs 最多 8 次文件 IO，不该在每次重组时重跑。
+     * 设备硬件在进程生命周期内不会变化，缓存是安全的。
+     */
+    @Volatile
+    private var cached: DevicePerformance? = null
+
+    fun detect(): DevicePerformance = cached ?: synchronized(this) {
+        cached ?: classify(
+            coreCount = Runtime.getRuntime().availableProcessors(),
+            maxFrequencyKhz = maxCpuFrequencyKhz(),
+            isLowRamDevice = false,
+        ).also { cached = it }
+    }
 
     /**
      * 纯函数，便于单测。
@@ -111,7 +117,3 @@ internal fun resolveLyricRenderMode(
     }
     else -> mode
 }
-
-/** 设置项读写。 */
-fun AppPreferences.lyricRenderModeFlow(): Flow<LyricRenderMode> =
-    lyricRenderMode.map { LyricRenderMode.fromKey(it) }

@@ -12,16 +12,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.rememberAsyncImagePainter
 import com.qihe.clipflow.data.music.NeteaseSessionStore
 import com.qihe.clipflow.ui.component.LiquidButton
@@ -36,18 +40,20 @@ import com.qihe.clipflow.ui.theme.NeteaseAccent
 /**
  * 音乐解析页右上角的网易云账号入口。
  *
- * 未登录显示账号图标并拉起扫码登录；已登录显示头像，点击可查看账号信息或退出。
- * 这里直接读写 [NeteaseSessionStore]，不经过 ViewModel——顶栏和音乐页是两个
- * 不同的 Compose 作用域，共用一份存储比传状态更可靠。
+ * 与音乐页共用同一个 [MusicViewModel]（同一个 Activity 作用域），
+ * 所以顶栏登录/退出后，页面里的账号卡片和歌单列表会同步刷新——
+ * 之前两处各自 remember 会话，导致顶栏登录了页面仍显示未登录。
  */
 @Composable
 fun NeteaseAccountAction() {
+    val context = LocalContext.current
+    val viewModel: MusicViewModel = viewModel(
+        viewModelStoreOwner = context as androidx.activity.ComponentActivity
+    )
+    val uiState by viewModel.uiState.collectAsState()
     var showLogin by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
-    // 登录/登出后需要重组：用一个递增 key 强制重读会话。
-    var sessionKey by remember { mutableStateOf(0) }
-    val session = remember(sessionKey) { NeteaseSessionStore.session() }
-    val account = session?.account
+    val account = uiState.account
 
     if (account?.avatarUrl.isNullOrBlank()) {
         GlassIconButton(
@@ -75,22 +81,16 @@ fun NeteaseAccountAction() {
 
     if (showLogin) {
         NeteaseLoginDialog(
-            viewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-                viewModelStoreOwner = androidx.compose.ui.platform.LocalContext.current
-                    as androidx.activity.ComponentActivity
-            ),
+            viewModel = viewModel,
             onDismiss = { showLogin = false },
-            onLoggedIn = {
-                showLogin = false
-                sessionKey += 1
-            },
+            onLoggedIn = { showLogin = false },
         )
     }
 
     if (showAccount && account != null) {
         Dialog(onDismissRequest = { showAccount = false }) {
             GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
-                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         painter = rememberAsyncImagePainter(account.avatarUrl),
                         contentDescription = null,
@@ -115,8 +115,7 @@ fun NeteaseAccountAction() {
                     DialogDangerButton(
                         text = "退出登录",
                         onClick = {
-                            NeteaseSessionStore.clear()
-                            sessionKey += 1
+                            viewModel.logout()
                             showAccount = false
                         },
                     )

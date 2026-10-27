@@ -96,12 +96,35 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var downloadJob: Job? = null
     private var qrPollJob: Job? = null
 
+    /**
+     * 一次性来源链接门控放在 ViewModel 里而不是 Composable 里。
+     *
+     * Composable 里的 remember 会随页面重建丢失，导致同一链接要么被重复消费、
+     * 要么（从历史页二次点开时）被上一次的记录挡住。
+     */
+    private val sourceUrlGate = com.qihe.clipflow.ui.parser.OneShotSourceUrl()
+
     /** 手动添加的歌单/专辑（不随账号刷新丢失）。 */
     private val manualCollections = linkedMapOf<Long, MusicCollection>()
     private var accountCollections: List<MusicCollection> = emptyList()
 
     init {
         if (_ui.value.account != null) refreshAccountPlaylists()
+        // 顶栏与音乐页是两个 Compose 作用域，登录态必须收敛到同一份存储：
+        // 存储一变，这里就同步账号与歌单，避免「顶栏登录了页面还显示未登录」。
+        viewModelScope.launch {
+            NeteaseSessionStore.sessionFlow.collect { session ->
+                val account = session?.account
+                if (account?.userId == _ui.value.account?.userId) return@collect
+                _ui.update { it.copy(account = account) }
+                if (account != null) {
+                    refreshAccountPlaylists()
+                } else {
+                    accountCollections = emptyList()
+                    publishPlaylists()
+                }
+            }
+        }
     }
 
     /**
@@ -158,6 +181,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             creator = track.artists,
             contentType = "song",
         )
+    }
+
+    /** 消费一次「系统分享 / 历史记录」带来的链接；同一链接只生效一次。 */
+    fun consumeSourceUrl(sourceUrl: String?): String? = sourceUrlGate.consume(sourceUrl)
+
+    /** 历史页主动点击时重置门控，保证同一个链接还能再次打开。 */
+    fun resetSourceGate() {
+        sourceUrlGate.reset()
     }
 
     // ==================== 输入 ====================
@@ -583,14 +614,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             var finished = 0
             var failed = 0
             val failures = mutableListOf<String>()
+            val warnings = mutableListOf<String>()
             try {
                 for (track in tracks) {
                     _ui.update {
                         it.copy(batch = it.batch.copy(currentTitle = track.name, currentFraction = 0f, speedText = ""))
                     }
                     var lastError: String? = null
+                    var lastWarning: String? = null
                     val result = downloader.download(track, quality) { progress: MusicDownloadProgress ->
                         if (progress.error != null) lastError = progress.error
+                        if (progress.metadataWarning != null) lastWarning = progress.metadataWarning
                         _ui.update {
                             it.copy(
                                 batch = it.batch.copy(
@@ -621,6 +655,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         val reason = lastError ?: result.exceptionOrNull()?.message
                         if (!reason.isNullOrBlank()) failures += "《${track.name}》$reason"
                     }
+                    // 音频落盘成功但标签不全时也要告诉用户，否则「下载了但没封面」无从得知。
+                    lastWarning?.let { warning ->
+                        if (result.isSuccess) warnings += "《${track.name}》$warning"
+                    }
                     _ui.update {
                         it.copy(batch = it.batch.copy(finished = finished, failed = failed, currentFraction = 0f))
                     }
@@ -642,6 +680,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 append("；")
                                 append(failures.take(2).joinToString("；"))
                                 if (failures.size > 2) append("；等 ${failures.size} 首")
+                            }
+                            if (warnings.isNotEmpty()) {
+                                append("；")
+                                append(warnings.take(2).joinToString("；"))
+                                if (warnings.size > 2) append("；等 ${warnings.size} 首")
                             }
                         },
                     )

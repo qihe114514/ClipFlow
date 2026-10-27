@@ -4,6 +4,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.pager.rememberPagerState
 import android.widget.Toast
 import androidx.compose.material3.*
@@ -63,11 +64,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * 底栏自身的可视高度（64dp 胶囊 + 12dp 下边距）。
- * 迷你播放条要据此抬高，并在两者之间留出 [MINI_PLAYER_GAP_DP] 的间隙。
- */
-private const val BOTTOM_BAR_HEIGHT_DP = 76
+/** 迷你播放条与底栏之间的间隙：贴在一起会被读成同一条控件。 */
 private const val MINI_PLAYER_GAP_DP = 10
 
 @Composable
@@ -169,6 +166,10 @@ fun ClipFlowNavHost() {
         Screen.Music.route -> navBackStackEntry?.arguments?.getString(Screen.Music.sourceUrlArgument)
         else -> null
     }
+    // 同一链接从历史页再点一次时，路由字符串与参数都没变，
+    // LaunchedEffect(sourceUrl) 不会重新触发。带上导航条目 id 作为附加 key，
+    // 每次带参数的导航都会产生新条目，从而真正重新解析。
+    val currentSourceToken = navBackStackEntry?.id ?: ""
 
     // ========== 全屏播放器（覆盖在导航之上，底栏与顶栏随之隐藏） ==========
     val musicPlayer = remember { MusicPlayerHolder.get(context) }
@@ -277,6 +278,7 @@ fun ClipFlowNavHost() {
                         currentRoute = currentRoute,
                         sourceUrl = currentSourceUrl,
                         musicSource = currentMusicSource,
+                        sourceToken = currentSourceToken,
                         visible = true,
                         interactive = currentRoute in primaryRoutes,
                     )
@@ -458,8 +460,9 @@ fun ClipFlowNavHost() {
         // 放在导航层而不是音乐页里：切到视频/历史页时播放器仍在放，
         // 用户需要随时能暂停或回到播放器。
         //
-        // 与底栏之间保留 10dp 间隙：贴在底栏上会读成同一条控件，
-        // 两者是不同的交互层级，需要视觉分离。
+        // 抬高量必须用底栏的真实占用高度（含系统导航栏 inset）再加间隙，
+        // 否则手势导航与三键导航会有一边把卡片压在底栏上。
+        val bottomBarHeight = bottomBarOccupiedHeight()
         AnimatedVisibility(
             visible = playerState.hasTrack && !showFullPlayer,
             enter = fadeIn(tween(220)),
@@ -470,19 +473,24 @@ fun ClipFlowNavHost() {
                 .padding(horizontal = 16.dp)
                 .padding(
                     bottom = if (showBottomBar) {
-                        (BOTTOM_BAR_HEIGHT_DP + MINI_PLAYER_GAP_DP).dp
+                        bottomBarHeight + MINI_PLAYER_GAP_DP.dp
                     } else {
-                        20.dp
+                        20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     }
                 ),
         ) {
-            MiniPlayerBar(
-                state = playerState,
-                onExpand = { showFullPlayer = true },
-                onTogglePlay = musicPlayer::togglePlayPause,
-                coverScale = miniCoverScale,
-                coverAlpha = miniCoverAlpha,
-            )
+            // 迷你条在 BackgroundWallpaperLayer 之外，必须显式提供场景 backdrop，
+            // 否则 LocalLiquidBackdrop 为空，drawBackdrop 采样不到任何内容，
+            // 卡片就只剩一层半透明色、没有模糊与折射。
+            CompositionLocalProvider(LocalLiquidBackdrop provides sceneBackdrop) {
+                MiniPlayerBar(
+                    state = playerState,
+                    onExpand = { showFullPlayer = true },
+                    onTogglePlay = musicPlayer::togglePlayPause,
+                    coverScale = miniCoverScale,
+                    coverAlpha = miniCoverAlpha,
+                )
+            }
         }
 
         // ========== 全屏播放器（Apple Music 风格） ==========

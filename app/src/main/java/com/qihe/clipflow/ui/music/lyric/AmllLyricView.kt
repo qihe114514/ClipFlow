@@ -339,10 +339,10 @@ private fun KaraokeText(
     // 从 x=0 重新铺开，按整行宽度算出的 stop 就会错位。
     // 因此先量一次整行，超宽就退回整行线性渐变 + 单色高亮。
     //
-    // 可用宽度 = 屏幕宽 - 歌词水平内边距 - 外层容器内边距。这里取保守值
-    // （40dp 缓冲），宁可让临界行退回整行高亮，也不要误判成单行导致错位。
+    // 可用宽度 = 屏幕宽 - 播放器左右各 24dp 内边距 - 4dp 安全余量。
+    // 少减会把手势/三键导航差异下的临界行误判成单行，导致渐变错位。
     val availableWidth = with(LocalDensity.current) {
-        (LocalConfiguration.current.screenWidthDp.dp - 40.dp).toPx()
+        (LocalConfiguration.current.screenWidthDp.dp - 52.dp).toPx()
     }
     val singleLine = layout.totalWidth <= availableWidth
 

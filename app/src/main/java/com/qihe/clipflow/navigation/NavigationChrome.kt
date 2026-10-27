@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -135,6 +136,23 @@ fun ClipFlowTopBar(
     )
 }
 
+/** 底栏胶囊本身的高度（LiquidBottomTabs 内部固定 64dp）。 */
+const val BOTTOM_BAR_CONTENT_HEIGHT_DP = 64
+
+/** 底栏下边距。 */
+const val BOTTOM_BAR_BOTTOM_MARGIN_DP = 12
+
+/**
+ * 底栏从屏幕底部算起的总占用高度（含系统导航栏）。
+ *
+ * 迷你播放条、页面底部内边距都要用这个值，而不是自己写死一个数字——
+ * 手势导航与三键导航的 inset 差 24dp 以上，写死必然有一边贴住底栏。
+ */
+@Composable
+fun bottomBarOccupiedHeight(): Dp =
+    (BOTTOM_BAR_CONTENT_HEIGHT_DP + BOTTOM_BAR_BOTTOM_MARGIN_DP).dp +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
 @Composable
 fun FloatingBottomBar(
     prefs: AppPreferences,
@@ -152,7 +170,10 @@ fun FloatingBottomBar(
     LiquidBottomTabs(
         modifier = modifier
             .fillMaxWidth(0.8f)
-            .padding(bottom = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            .padding(
+                bottom = BOTTOM_BAR_BOTTOM_MARGIN_DP.dp +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
         selectedTabIndex = primaryPagerState.selectedPage,
         onTabSelected = onTabSelected,
         backdrop = backdrop,

@@ -265,10 +265,13 @@ fun HistoryScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.toggleItemSelection(item.id)
                                 } else {
-                                    // 重置视频解析页的一次性链接门控，确保用户主动点击的历史记录能再次触发解析
+                                    // 重置一次性链接门控，确保用户主动点击的历史记录能再次触发解析。
+                                    // 视频与音乐各有一份门控，两个都要清。
                                     val activity = context as? ComponentActivity
                                     activity?.let {
                                         ViewModelProvider(it)[VideoParseViewModel::class.java]
+                                            .resetSourceGate()
+                                        ViewModelProvider(it)[com.qihe.clipflow.ui.music.MusicViewModel::class.java]
                                             .resetSourceGate()
                                     }
                                     navController.navigateToPrimary(

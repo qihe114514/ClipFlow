@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import com.qihe.clipflow.data.bilibili.BilibiliSessionStore
+import com.qihe.clipflow.data.music.NeteaseSessionStore
 import com.umeng.commonsdk.UMConfigure
 
 class ClipFlowApp : Application() {
@@ -22,6 +23,9 @@ class ClipFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         BilibiliSessionStore.initialize(this)
+        // 音乐解析完全依赖网易云登录态，必须在进程启动时就绪，
+        // 否则 session() 会因为 appContext 为空恒返回 null。
+        NeteaseSessionStore.initialize(this)
         createNotificationChannels()
         // 合规：友盟 preInit/init 延后到用户同意隐私政策后再执行（见 initUmengIfNeeded）。
         UMConfigure.setLogEnabled(false)

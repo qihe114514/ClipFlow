@@ -212,7 +212,14 @@ class MusicPlayer(private val context: Context) {
             removedCurrent -> current.currentIndex.coerceAtMost(queue.lastIndex)
             else -> current.currentIndex
         }
-        _state.update { it.copy(queue = queue, currentIndex = newIndex) }
+        // 随机历史存的是索引，移除一项后后面的索引整体前移一位，
+        // 不重映射就会让「上一首」跳到错误的曲目。
+        val remappedHistory = current.shuffleHistory
+            .filter { it != index }
+            .map { if (it > index) it - 1 else it }
+        _state.update {
+            it.copy(queue = queue, currentIndex = newIndex, shuffleHistory = remappedHistory)
+        }
         if (removedCurrent) prepareCurrent(autoplay = true)
     }
 
@@ -231,12 +238,17 @@ class MusicPlayer(private val context: Context) {
             _state.value.isLoading -> {
                 prepareJob?.cancel()
                 prepareJob = null
+                // 歌词是并行拉取的，取消音源时必须一起取消，
+                // 否则它稍后还会把歌词写进状态，而播放器已经是空的了。
+                lyricJob?.cancel()
+                lyricJob = null
                 player.stop()
                 player.clearMediaItems()
                 _state.update {
                     it.copy(
                         isLoading = false,
                         isPlaying = false,
+                        lyricLoading = false,
                         positionMs = 0,
                         activeLineIndex = -1,
                         error = null,
@@ -314,13 +326,6 @@ class MusicPlayer(private val context: Context) {
         _state.update { it.copy(shuffle = !it.shuffle, shuffleHistory = emptyList()) }
     }
 
-    fun setQuality(value: MusicQuality) {
-        if (quality == value) return
-        quality = value
-        // 换档位后当前音源地址失效，重新解析一次。
-        if (_state.value.hasTrack) prepareCurrent(autoplay = player.isPlaying)
-    }
-
     fun stop() {
         prepareJob?.cancel()
         prepareJob = null
@@ -339,6 +344,20 @@ class MusicPlayer(private val context: Context) {
     }
 
     // ==================== 内部 ====================
+
+    /** 是否存在「下一首」：随机模式下只要队列不止一首就成立。 */
+    internal fun hasNext(): Boolean {
+        val state = _state.value
+        if (state.queue.size > 1 && state.shuffle) return true
+        return state.currentIndex < state.queue.lastIndex || state.repeatMode != RepeatMode.OFF
+    }
+
+    /** 是否存在「上一首」。 */
+    internal fun hasPrevious(): Boolean {
+        val state = _state.value
+        if (state.queue.size > 1 && state.shuffle) return true
+        return state.currentIndex > 0 || state.repeatMode != RepeatMode.OFF
+    }
 
     /**
      * 播放开始时拉起媒体服务。
@@ -555,18 +574,28 @@ private class QueueForwardingPlayer(
     private val host: MusicPlayer,
 ) : androidx.media3.common.ForwardingPlayer(player) {
 
-    private val queueCommands = super.getAvailableCommands().buildUpon()
-        .add(Player.COMMAND_SEEK_TO_NEXT)
-        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-        .build()
+    /**
+     * 每次现算而不是构造时快照。
+     *
+     * ExoPlayer 的可用命令随播放状态变化（准备前没有 SEEK_IN_CURRENT_MEDIA_ITEM），
+     * 构造时快照会把进度拖动等命令永久抹掉，锁屏和通知栏就拖不动进度条。
+     */
+    override fun getAvailableCommands(): Player.Commands {
+        val builder = super.getAvailableCommands().buildUpon()
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        // 队列只有一首且不循环时，「上一首/下一首」没有落点，不该声明为可用，
+        // 否则通知栏按钮可点但点了没反应。
+        if (!host.hasNext()) builder.remove(Player.COMMAND_SEEK_TO_NEXT)
+        if (!host.hasPrevious()) builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+        return builder.build()
+    }
 
-    override fun getAvailableCommands(): Player.Commands = queueCommands
+    override fun hasNextMediaItem(): Boolean = host.hasNext()
 
-    override fun hasNextMediaItem(): Boolean = host.state.value.queue.size > 1
-
-    override fun hasPreviousMediaItem(): Boolean = host.state.value.queue.size > 1
+    override fun hasPreviousMediaItem(): Boolean = host.hasPrevious()
 
     override fun seekToNext() = host.next()
 
@@ -587,6 +616,4 @@ object MusicPlayerHolder {
             instance ?: MusicPlayer(context.applicationContext).also { instance = it }
         }
 
-    /** 进程内已创建的实例；媒体服务用它拿到正在播放的播放器。 */
-    fun peek(): MusicPlayer? = instance
 }

@@ -62,7 +62,6 @@ import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.components.GlassTextField
 import com.qihe.clipflow.ui.components.rememberNotificationPermissionRequest
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
-import com.qihe.clipflow.ui.parser.OneShotSourceUrl
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 
 /**
@@ -77,6 +76,8 @@ import com.qihe.clipflow.ui.theme.NeteaseAccent
 @Composable
 fun MusicScreen(
     sourceUrl: String? = null,
+    /** 每次带参数导航都会变；用来在「同一个链接再点一次」时重新触发解析。 */
+    sourceToken: String = "",
     viewModel: MusicViewModel = viewModel(
         viewModelStoreOwner = LocalContext.current as androidx.activity.ComponentActivity
     ),
@@ -91,12 +92,10 @@ fun MusicScreen(
         if (uiState.batch.running) requestNotificationPermission()
     }
 
-    // 系统分享进来的网易云链接：填进输入框并直接解析。
-    // 用一次性门控记住已处理的链接：sourceUrl 在离开/回到本页时会从 null 变回同一值，
-    // 没有门控就会重放 submit()，把用户当前的歌单冲掉。
-    val sourceUrlGate = remember { OneShotSourceUrl() }
-    LaunchedEffect(sourceUrl) {
-        sourceUrlGate.consume(sourceUrl)?.let { url ->
+    // 系统分享 / 历史记录带来的网易云链接：填进输入框并直接解析。
+    // 门控在 ViewModel 里，离开再回到本页不会重放，也不会挡住历史页的二次点击。
+    LaunchedEffect(sourceUrl, sourceToken) {
+        viewModel.consumeSourceUrl(sourceUrl)?.let { url ->
             viewModel.onInputChange(url)
             viewModel.showInput(true)
             viewModel.submit()
@@ -228,6 +227,7 @@ private fun PlaylistHome(
                     onClick = { viewModel.toggleSelect(track.id) },
                     onPlay = { viewModel.playTrack(track, uiState.results) },
                     onDownload = { viewModel.downloadTrack(track) },
+                    onPlayNext = { viewModel.playNext(track) },
                 )
             }
         } else {
@@ -472,6 +472,7 @@ private fun CollectionTracks(
                     onClick = { viewModel.toggleSelect(track.id) },
                     onPlay = { viewModel.playTrack(track, uiState.results) },
                     onDownload = { viewModel.downloadTrack(track) },
+                    onPlayNext = { viewModel.playNext(track) },
                 )
             }
         }
@@ -621,6 +622,7 @@ private fun MusicTrackRow(
     onClick: () -> Unit,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
+    onPlayNext: (() -> Unit)? = null,
     isPlaying: Boolean = false,
 ) {
     GlassCard(
@@ -697,6 +699,22 @@ private fun MusicTrackRow(
                     tint = NeteaseAccent,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            if (onPlayNext != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onPlayNext),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ClipFlowIcons.Playlist,
+                        contentDescription = "下一首播放",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             Box(
                 modifier = Modifier

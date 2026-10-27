@@ -26,7 +26,7 @@ class NeteaseLoginClient(
 ) {
 
     suspend fun createQrCode(): Result<NeteaseQrCode> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             val json = post(
                 path = "/api/login/qrcode/unikey",
                 form = mapOf("type" to "1"),
@@ -44,7 +44,7 @@ class NeteaseLoginClient(
      * @return 成功时 [NeteaseQrPoll.cookie] 为完整 Cookie 串。
      */
     suspend fun poll(key: String): Result<NeteaseQrPoll> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             val (json, setCookies) = postWithHeaders(
                 path = "/api/login/qrcode/client/login",
                 form = mapOf("key" to key, "type" to "1"),
@@ -74,7 +74,7 @@ class NeteaseLoginClient(
 
     /** 用 Cookie 换取账号资料并落盘。 */
     suspend fun fetchAccount(cookie: String): Result<NeteaseAccount> = withContext(Dispatchers.IO) {
-        runCatching {
+        rethrowOnCancel {
             val json = get("/api/nuser/account/get", emptyMap(), cookie)
             val profile = json.getAsJsonObject("profile")
                 ?: throw IOException("登录状态无效，请重新扫码")
