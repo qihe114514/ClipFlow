@@ -220,6 +220,7 @@ fun ClipFlowNavHost() {
     val playerScope = rememberCoroutineScope()
     var miniPlayerBounds by remember { mutableStateOf<Rect?>(null) }
     var miniCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var miniPlayButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var fullCoverBounds by remember { mutableStateOf<Rect?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -604,6 +605,7 @@ fun ClipFlowNavHost() {
                     onExpand = { settlePlayer(true) },
                     onTogglePlay = musicPlayer::togglePlayPause,
                     onCoverBounds = { miniCoverBounds = it },
+                    onPlayButtonBounds = { miniPlayButtonBounds = it },
                     revealProgress = expandProgress,
                     modifier = Modifier.onGloballyPositioned { miniPlayerBounds = it.boundsInRoot() },
                 )
@@ -688,6 +690,13 @@ fun ClipFlowNavHost() {
                 PlayerGestureTarget(
                     bounds = gestureBounds,
                     onDrag = ::movePlayer,
+                    onTap = { position ->
+                        if (!showFullPlayer && miniPlayButtonBounds?.contains(position) == true) {
+                            musicPlayer.togglePlayPause()
+                        } else if (!showFullPlayer) {
+                            settlePlayer(true)
+                        }
+                    },
                     onDragEnd = { velocityY ->
                         settlePlayer(
                             shouldExpandPlayer(expandProgress, velocityY, showFullPlayer),

@@ -12,6 +12,12 @@ window.addEventListener("unhandledrejection", (event) => reportError(event.reaso
 try {
   const player = new LyricPlayer();
   const host = document.getElementById("lyrics");
+  const viewportHeight = Number(new URLSearchParams(location.search).get("viewportHeight"));
+  if (viewportHeight > 0) {
+    document.documentElement.style.height = `${viewportHeight}px`;
+    document.body.style.height = `${viewportHeight}px`;
+    host.style.height = `${viewportHeight}px`;
+  }
   host.appendChild(player.getElement());
   player.setEnableBlur(false);
   player.setEnableScale(true);

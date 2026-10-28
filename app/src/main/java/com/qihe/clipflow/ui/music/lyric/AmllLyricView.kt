@@ -2,10 +2,12 @@ package com.qihe.clipflow.ui.music.lyric
 
 import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
-import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebView
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.ConsoleMessage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -109,6 +111,12 @@ fun AmllLyricView(
         }, "ClipFlowLyrics")
         onDispose { webView.removeJavascriptInterface("ClipFlowLyrics") }
     }
+    webView.webChromeClient = object : WebChromeClient() {
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+            android.util.Log.w("ClipFlowAMLL", consoleMessage.message())
+            return true
+        }
+    }
     webView.webViewClient = object : WebViewClient() {
         @Deprecated("Required for local asset loading on all supported Android versions")
         override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
@@ -129,12 +137,22 @@ fun AmllLyricView(
             if (request.isForMainFrame) loadError = error.description.toString()
         }
     }
-    LaunchedEffect(webView, loadGeneration) {
+        LaunchedEffect(webView, loadGeneration) {
         loaded = false
         loadError = null
         val settings = withTimeoutOrNull(3_000) { preferences.lyricSettings.first() } ?: LyricSettings.DEFAULT
         latestSettings.value = settings
-        webView.loadUrl("file:///android_asset/amll/index.html")
+        withTimeoutOrNull(3_000) {
+            while (webView.width <= 0 || webView.height <= 0) {
+                kotlinx.coroutines.delay(32)
+            }
+        }
+        if (webView.width > 0 && webView.height > 0) {
+            val density = context.resources.displayMetrics.density
+            webView.loadUrl("file:///android_asset/amll/index.html?viewportHeight=${webView.height / density}")
+        } else {
+            loadError = "歌词容器尚未完成布局"
+        }
     }
     LaunchedEffect(webView, lines, loaded) {
         if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setLines(${JSONObject.quote(lines)})", null)
@@ -148,8 +166,11 @@ fun AmllLyricView(
     LaunchedEffect(webView, playerState?.isPlaying, loaded) {
         if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setPlaying(${playerState?.isPlaying ?: true})", null)
     }
-    Box(modifier.fillMaxSize()) {
-        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+    Box(modifier) {
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.matchParentSize(),
+        )
         loadError?.let { error ->
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.weight(1f))

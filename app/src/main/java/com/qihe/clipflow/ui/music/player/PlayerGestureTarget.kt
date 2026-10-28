@@ -34,10 +34,12 @@ internal fun PlayerGestureTarget(
     bounds: Rect,
     onDrag: (Float) -> Unit,
     onDragEnd: (velocityY: Float) -> Unit,
+    onTap: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val latestDrag = rememberUpdatedState(onDrag)
     val latestEnd = rememberUpdatedState(onDragEnd)
+    val latestTap = rememberUpdatedState(onTap)
     Box(
         Modifier
             .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
@@ -50,7 +52,9 @@ internal fun PlayerGestureTarget(
                     val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
                         change.consume()
                     }
-                    if (drag != null) {
+                    if (drag == null) {
+                        latestTap.value?.invoke(down.position + bounds.topLeft)
+                    } else {
                         var dragging = true
                         while (dragging) {
                             dragging = drag(drag.id) { change ->

@@ -50,6 +50,7 @@ fun MiniPlayerBar(
     onTogglePlay: () -> Unit,
     modifier: Modifier = Modifier,
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    onPlayButtonBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     revealProgress: Float = 0f,
 ) {
     val track = state.current ?: return
@@ -108,6 +109,7 @@ fun MiniPlayerBar(
                 Box(
                     Modifier
                         .size(38.dp)
+                        .onGloballyPositioned { onPlayButtonBounds(it.boundsInRoot()) }
                         .graphicsLayer { alpha = (1f - revealProgress * 1.6f).coerceIn(0f, 1f) }
                         .clip(CircleShape)
                         .clickable(onClick = onTogglePlay),
