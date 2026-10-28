@@ -119,7 +119,9 @@ class NeteaseApiClient(
 
         val tracks = when {
             orderedIds.isEmpty() -> inline
-            orderedIds.size <= inline.size -> inline.sortedBy { orderedIds.indexOf(it.id) }
+            // 内联 tracks 已足够时按 trackIds 的顺序排；不在 trackIds 里的条目
+            // indexOf 会返回 -1，必须排到末尾而不是被 sortedBy 顶到最前。
+            orderedIds.size <= inline.size -> sortByTrackIds(inline, orderedIds)
             else -> loadSongsByIds(orderedIds)
         }
 
@@ -279,4 +281,16 @@ class NeteaseApiClient(
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
         const val ANON_COOKIE = "os=android; appver=8.10.90; osver=14; deviceId=clipflow"
     }
+}
+
+/**
+ * 按 trackIds 的顺序排列曲目。
+ *
+ * 不在 trackIds 里的条目（例如接口把下架曲目从 trackIds 移除了）必须排到末尾：
+ * `indexOf` 返回 -1，直接 sortedBy 会把它们顶到列表最前面。
+ */
+internal fun sortByTrackIds(tracks: List<MusicTrack>, orderedIds: List<Long>): List<MusicTrack> {
+    if (orderedIds.isEmpty()) return tracks
+    val position = orderedIds.withIndex().associate { (index, id) -> id to index }
+    return tracks.sortedBy { position[it.id] ?: Int.MAX_VALUE }
 }

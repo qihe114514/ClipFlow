@@ -910,6 +910,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startBatch(tracks: List<MusicTrack>) {
+        // 与播放器保持一致：固定标准档。非会员请求更高档位会被服务端静默降级，
+        // 与其给用户一个名不副实的选项，不如不做这个入口。
         val quality = MusicQuality.STANDARD
         _ui.update { it.copy(error = null, batch = MusicBatchProgress(total = tracks.size, running = true)) }
         // 必须先登记再启动前台服务：服务创建时若看到 activeCount == 0 会立刻 stopSelf。

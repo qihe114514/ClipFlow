@@ -284,6 +284,11 @@ private fun PlaylistHome(
             item(key = "result_header", span = { GridItemSpan(maxLineSpan) }) {
                 ResultHeader(uiState, viewModel)
             }
+            // 批量操作栏必须在首页也出现：搜索结果里的行是可勾选的，
+            // 没有这条栏的话勾选之后无处执行，用户只能一首一首点下载。
+            item(key = "result_actions", span = { GridItemSpan(maxLineSpan) }) {
+                ResultActionsBar(uiState, viewModel)
+            }
             items(
                 items = uiState.results,
                 key = { track -> "result_${track.id}" },

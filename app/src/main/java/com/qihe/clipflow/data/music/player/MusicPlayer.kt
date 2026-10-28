@@ -9,7 +9,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.qihe.clipflow.data.music.MusicQuality
 import com.qihe.clipflow.data.music.MusicRepository
 import com.qihe.clipflow.data.music.MusicTrack
-import com.qihe.clipflow.data.music.NeteaseSessionStore
 import com.qihe.clipflow.data.music.lyric.LyricDocument
 import com.qihe.clipflow.data.music.lyric.LyricRepository
 import com.qihe.clipflow.data.music.lyric.findLineIndexAt
@@ -73,9 +72,15 @@ class MusicPlayer(private val context: Context) {
     private var lyricJob: Job? = null
     private var prepareJob: Job? = null
 
-    /** 当前请求的音质；非会员请求高码率时服务端会降级，界面按实际码率显示。 */
-    var quality: MusicQuality = MusicQuality.STANDARD
-        private set
+    /**
+     * 请求音质。
+     *
+     * 目前固定为标准档：非会员请求更高档位时服务端会静默降级，
+     * 与其给用户一个「选了无损但仍拿到 128K」的开关，不如不做这个入口。
+     * 界面展示的是解析到的实际码率（[PlayerUiState.streamBitrateKbps]），
+     * 不虚构音质。
+     */
+    private val quality: MusicQuality = MusicQuality.STANDARD
 
     private val player: ExoPlayer by lazy {
         ExoPlayer.Builder(context.applicationContext).build().apply {
@@ -120,8 +125,19 @@ class MusicPlayer(private val context: Context) {
      *
      * ExoPlayer 里始终只有一首歌，所以它自己的「下一首」永远是无效命令。
      * 这里把这些命令改道到本类的队列逻辑，通知栏与耳机线控才能正确切歌。
+     *
+     * 用自定义 getter + backing field 保持**首次访问时才创建**：
+     * Media3 的 `@UnstableApi` 是调用级 opt-in，不能直接标在 `by lazy` 委托上；
+     * 若改成构造期初始化字段，会连带提前创建 ExoPlayer。
      */
-    internal val sessionPlayer: Player by lazy { QueueForwardingPlayer(player, this) }
+    @get:androidx.media3.common.util.UnstableApi
+    internal val sessionPlayer: Player
+        get() {
+            queueForwardingPlayer?.let { return it }
+            return QueueForwardingPlayer(player, this).also { queueForwardingPlayer = it }
+        }
+
+    private var queueForwardingPlayer: Player? = null
 
     // ==================== 队列 ====================
 
@@ -569,6 +585,7 @@ private fun MusicTrack.toMediaItem(url: String): MediaItem =
  * ExoPlayer 里只放了一首歌，因此它原生的 hasNext / seekToNext 永远是「没有下一首」；
  * 通知栏、锁屏、耳机线控都依赖这些命令，必须显式声明为可用并改道。
  */
+@androidx.media3.common.util.UnstableApi
 private class QueueForwardingPlayer(
     player: Player,
     private val host: MusicPlayer,

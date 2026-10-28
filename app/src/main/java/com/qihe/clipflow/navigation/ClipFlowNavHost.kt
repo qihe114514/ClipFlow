@@ -296,10 +296,10 @@ fun ClipFlowNavHost() {
                     // 淡出、透明度——都会在预览期把底栏一起抹掉，让被揭开的主界面
                     // 缺一块。只有「始终组合、交给页面遮挡」这个结构解在预览期才成立。
                     //
-                    // 已知取舍：二级页进场动画（300ms 淡入 + 右移 1/3）期间，页面
-                    // 尚未完全覆盖屏幕，底栏会随主页面一起透出，直到动画结束。这与
-                    // iOS 的 push 过渡一致——下层界面在推入过程中本来就可见，底栏
-                    // 又属于主页面；相比之下「预览期缺底栏」才是真正的缺陷。
+                    // 已知取舍：二级页进场采用整幅滑入且全程不透明；在页面尚未
+                    // 覆盖左侧区域的阶段，主页面与底栏仍会露出，直到滑入完成。
+                    // 这与 iOS 的 push 过渡一致——下层界面在推入过程中本来就可见，
+                    // 底栏又属于主页面；相比之下「预览期缺底栏」才是真正的缺陷。
                     if (BottomBarPresentation.shouldCompose(showFullPlayer)) {
                         Box(
                             modifier = Modifier
@@ -354,9 +354,9 @@ fun ClipFlowNavHost() {
                         if (from in primaryRoutes) {
                             ExitTransition.None
                         } else {
-                            fadeOut(tween(220, easing = SecondaryPageEasing)) +
-                                slideOutHorizontally(tween(220, easing = SecondaryPageEasing)) { -it / 6 } +
-                                scaleOut(tween(220, easing = SecondaryPageEasing), targetScale = 0.985f)
+                            // 二级→二级同样只做整幅位移：旧二级页在推入新页面时
+                            // 也必须全程不透明，否则淡出/缩放会露出下面的主页面与底栏。
+                            slideOutHorizontally(tween(300, easing = SecondaryPageEasing)) { -it }
                         }
                     },
                     popEnterTransition = {
@@ -364,9 +364,7 @@ fun ClipFlowNavHost() {
                         if (to in primaryRoutes) {
                             EnterTransition.None
                         } else {
-                            fadeIn(tween(300, easing = SecondaryPageEasing)) +
-                                slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { -it / 6 } +
-                                scaleIn(tween(300, easing = SecondaryPageEasing), initialScale = 0.98f)
+                            slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { -it }
                         }
                     },
                     popExitTransition = {
