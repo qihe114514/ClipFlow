@@ -142,13 +142,15 @@ fun ClipFlowNavHost() {
     // ========== 底栏显隐 ==========
     // 底栏只在主页面显示，二级页不显示（产品设计）。
     //
-    // 这里的 showBottomBar 只用于「迷你播放条要不要给底栏让位」。
-    // 底栏本身被放进了 MainPager 所在的内容层（见下方），
+    // 底栏本身被放进了 MainPager 所在的内容层（见下方），靠二级页遮挡来"隐藏"，
     // 这样预测性返回手势揭开主页面时会连底栏一起被揭开，不需要任何手势检测：
     // NavController 在预览期只 prepareForTransition、不真正出栈，
     // 按路由判断或监听 visibleEntries 都拿不到预览信号
     // （AOSP 的 NavHost 源码里明确注释了 previous entry 不会出现在 visibleEntries）。
-    val showBottomBar = currentRoute in primaryRoutes
+    //
+    // 下面这个值**只用于迷你播放条的让位间距**，不能拿去控制底栏显示。
+    // 取名刻意避开 showBottomBar 这种容易被误用的形式。
+    val miniBarNeedsBottomBarSpace = currentRoute in primaryRoutes
     val showTopBar = currentRoute != null
     val showTopBarBlur = showTopBar && currentRoute != Screen.History.route
     val pagerState = rememberPagerState(
@@ -341,11 +343,10 @@ fun ClipFlowNavHost() {
                             if (to in primaryRoutes) {
                                 EnterTransition.None
                             } else {
-                                // 必须从屏幕外整幅滑入：若只滑 1/3 或配合淡入，
-                                // 起点时页面尚未覆盖左侧区域，底下的主页面连同底栏
-                                // 会一起露出来，看起来像「底栏闪一下」。
-                                slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { it } +
-                                    fadeIn(tween(160, easing = SecondaryPageEasing))
+                                // 只做整幅位移，**不能配 fadeIn**：淡入意味着页面在过渡
+                                // 前半段是半透明的，底下的主页面连同底栏会隔着它透出来。
+                                // 整幅滑入 + 全程不透明，才能让二级页从第一帧就完全遮住下面。
+                                slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { it }
                         }
                     },
                     exitTransition = {
@@ -373,11 +374,10 @@ fun ClipFlowNavHost() {
                         if (from in primaryRoutes) {
                             ExitTransition.None
                         } else {
-                            // 返回时**不淡出**、只整幅右移：二级页要一路遮住下面，
-                            // 直到完全移出屏幕为止。否则中途变半透明，被揭开的
-                            // 主界面会隔着它显得脏，预览手势的观感也会打折。
-                            slideOutHorizontally(tween(300, easing = SecondaryPageEasing)) { it } +
-                                scaleOut(tween(300, easing = SecondaryPageEasing), targetScale = 0.985f)
+                            // 返回时**不淡出、不缩放**，只整幅右移：二级页要一路遮住下面，
+                            // 直到完全移出屏幕为止。淡出或缩放都会在中途露出被揭开的主界面，
+                            // 预测性返回手势的预览观感也会打折。
+                            slideOutHorizontally(tween(300, easing = SecondaryPageEasing)) { it }
                         }
                     }
                     ) {
@@ -496,7 +496,7 @@ fun ClipFlowNavHost() {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(
-                    bottom = if (showBottomBar) {
+                    bottom = if (miniBarNeedsBottomBarSpace) {
                         bottomBarHeight + MINI_PLAYER_GAP_DP.dp
                     } else {
                         20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
