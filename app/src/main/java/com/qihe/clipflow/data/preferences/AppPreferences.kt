@@ -88,6 +88,12 @@ class AppPreferences(private val context: Context) {
 
         // 歌词渲染方式: auto / amll / plain
         val KEY_LYRIC_RENDER_MODE = stringPreferencesKey("lyric_render_mode")
+        val KEY_LYRIC_BLUR = booleanPreferencesKey("lyric_blur")
+        val KEY_LYRIC_FONT_SIZE = intPreferencesKey("lyric_font_size")
+        val KEY_LYRIC_FONT_WEIGHT = intPreferencesKey("lyric_font_weight")
+        val KEY_LYRIC_SPRING = booleanPreferencesKey("lyric_spring")
+        val KEY_LYRIC_SCALE = booleanPreferencesKey("lyric_scale")
+        val KEY_LYRIC_WORD_FADE = floatPreferencesKey("lyric_word_fade")
 
         // 音乐页手动添加的歌单（JSON 数组）
         val KEY_MUSIC_PLAYLISTS = stringPreferencesKey("music_playlists")
@@ -169,6 +175,29 @@ class AppPreferences(private val context: Context) {
 
     val lyricRenderMode: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_LYRIC_RENDER_MODE] ?: "auto"
+    }
+
+    val lyricSettings: Flow<LyricSettings> = context.dataStore.data.map { prefs ->
+        LyricSettings(
+            blur = prefs[KEY_LYRIC_BLUR] ?: false,
+            fontSizeSp = prefs[KEY_LYRIC_FONT_SIZE] ?: 32,
+            fontWeight = prefs[KEY_LYRIC_FONT_WEIGHT] ?: 700,
+            spring = prefs[KEY_LYRIC_SPRING] ?: true,
+            scale = prefs[KEY_LYRIC_SCALE] ?: true,
+            wordFadeWidth = prefs[KEY_LYRIC_WORD_FADE] ?: 0.5f,
+        ).sanitized()
+    }
+
+    suspend fun setLyricSettings(settings: LyricSettings) {
+        val sanitized = settings.sanitized()
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_BLUR] = sanitized.blur
+            prefs[KEY_LYRIC_FONT_SIZE] = sanitized.fontSizeSp
+            prefs[KEY_LYRIC_FONT_WEIGHT] = sanitized.fontWeight
+            prefs[KEY_LYRIC_SPRING] = sanitized.spring
+            prefs[KEY_LYRIC_SCALE] = sanitized.scale
+            prefs[KEY_LYRIC_WORD_FADE] = sanitized.wordFadeWidth
+        }
     }
 
     // ========== Setters ==========

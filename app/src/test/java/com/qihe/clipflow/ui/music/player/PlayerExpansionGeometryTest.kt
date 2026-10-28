@@ -17,4 +17,13 @@ class PlayerExpansionGeometryTest {
         assertEquals(start, expansionBounds(start, Rect(0f, 0f, 500f, 500f), -1f))
         assertEquals(Rect(0f, 0f, 500f, 500f), expansionBounds(start, Rect(0f, 0f, 500f, 500f), 2f))
     }
+
+    @Test
+    fun measuredFullCoverIsRestoredToUnscaledViewportCoordinates() {
+        val measured = Rect(300f, 600f, 700f, 1_000f)
+        assertEquals(
+            Rect(500f, 900f, 1_500f, 1_700f),
+            unscaledPlayerBounds(measured, 100f, 150f, 0.4f, 0.5f),
+        )
+    }
 }

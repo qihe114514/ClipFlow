@@ -51,6 +51,7 @@ private fun titleFor(route: String?): String = when (route) {
     Screen.Music.route -> "音乐解析"
     Screen.History.route -> "解析历史"
     Screen.Settings.route -> "设置"
+    Screen.LyricSettings.route -> "歌词设置"
     Screen.Personalization.route -> "个性化"
     Screen.About.route -> "关于"
     Screen.OpenSource.route -> "开源与须知"

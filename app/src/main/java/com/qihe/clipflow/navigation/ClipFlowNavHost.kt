@@ -42,6 +42,7 @@ import com.qihe.clipflow.ui.component.liquid.TOP_BAR_BLUR_HEIGHT_DP
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.history.HistoryScreen
 import com.qihe.clipflow.ui.settings.SettingsScreen
+import com.qihe.clipflow.ui.settings.LyricSettingsScreen
 import com.qihe.clipflow.ui.personalization.PersonalizationScreen
 import com.qihe.clipflow.ui.about.AboutScreen
 import com.qihe.clipflow.ui.about.OpenSourceScreen
@@ -60,6 +61,9 @@ import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
 import com.qihe.clipflow.ui.music.player.PlayerExpansionGeometry
 import com.qihe.clipflow.ui.music.player.PlayerExpansionLayer
 import com.qihe.clipflow.ui.music.player.PlayerGestureTarget
+import com.qihe.clipflow.ui.music.player.expansionBounds
+import com.qihe.clipflow.ui.music.player.shouldExpandPlayer
+import com.qihe.clipflow.ui.music.player.unscaledPlayerBounds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -208,6 +212,11 @@ fun ClipFlowNavHost() {
         ),
     ) { androidx.compose.animation.core.Animatable(if (showFullPlayer) 1f else 0f) }
     val expandProgress = expansion.value
+    LaunchedEffect(expansion.isRunning, expandProgress) {
+        if (expansion.isRunning) {
+            playerTransitionActive = expandProgress > 0f
+        }
+    }
     val playerScope = rememberCoroutineScope()
     var miniPlayerBounds by remember { mutableStateOf<Rect?>(null) }
     var miniCoverBounds by remember { mutableStateOf<Rect?>(null) }
@@ -215,6 +224,7 @@ fun ClipFlowNavHost() {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
     fun settlePlayer(expanded: Boolean) {
+        if (expanded) playerTransitionActive = true
         playerGestureDirection = 0
         playerScope.launch {
             showFullPlayer = expanded
@@ -486,6 +496,9 @@ fun ClipFlowNavHost() {
                         composable(Screen.Settings.route) {
                             SecondaryPageBackground(wallpaperUri, wallpaperOpacityKey) { SettingsScreen(navController) }
                         }
+                        composable(Screen.LyricSettings.route) {
+                            SecondaryPageBackground(wallpaperUri, wallpaperOpacityKey) { LyricSettingsScreen() }
+                        }
                         composable(Screen.Personalization.route) {
                             SecondaryPageBackground(wallpaperUri, wallpaperOpacityKey) { PersonalizationScreen(navController) }
                         }
@@ -601,12 +614,50 @@ fun ClipFlowNavHost() {
         // 系统返回键先收起播放器，而不是退出应用。
         BackHandler(enabled = showFullPlayer || playerTransitionActive) { settlePlayer(false) }
         if ((showFullPlayer || playerTransitionActive) && playerState.hasTrack) {
+            val maskBounds = expansionBounds(
+                miniPlayerBounds ?: Rect.Zero,
+                Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat()),
+                expandProgress,
+            )
+            val maskScaleX = if (viewportSize.width > 0) maskBounds.width / viewportSize.width else 1f
+            val maskScaleY = if (viewportSize.height > 0) maskBounds.height / viewportSize.height else 1f
+            val maskShape = RoundedRectangle(
+                (20f * (1f - expandProgress)).dp * viewportSize.width /
+                    (miniPlayerBounds?.width?.let { miniWidth ->
+                        miniWidth + (viewportSize.width - miniWidth) * expandProgress
+                    } ?: viewportSize.width.toFloat()),
+                RoundedCornerStyle.Continuous,
+            )
+            val fullMask = Modifier.graphicsLayer {
+                if (!showFullPlayer || expandProgress < 0.999f) {
+                    val mini = miniPlayerBounds
+                    clip = mini != null
+                    shape = maskShape
+                    if (mini != null && viewportSize.height > 0) {
+                        val bounds = expansionBounds(
+                            mini,
+                            Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat()),
+                            expandProgress,
+                        )
+                        translationX = bounds.left
+                        translationY = bounds.top
+                        scaleX = bounds.width / viewportSize.width
+                        scaleY = bounds.height / viewportSize.height
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    }
+                } else {
+                    clip = false
+                }
+            }
             MusicPlayerScreen(
                 player = musicPlayer,
                 state = playerState,
                 onBack = { settlePlayer(false) },
-                onCoverBounds = { fullCoverBounds = it },
+                onCoverBounds = {
+                    fullCoverBounds = unscaledPlayerBounds(it, maskBounds.left, maskBounds.top, maskScaleX, maskScaleY)
+                },
                 expansionProgress = { expandProgress },
+                modifier = fullMask,
             )
             val mini = miniPlayerBounds
             val miniCover = miniCoverBounds
@@ -619,6 +670,7 @@ fun ClipFlowNavHost() {
                         geometry = PlayerExpansionGeometry(mini, miniCover, cover),
                         viewportWidth = viewportSize.width,
                         viewportHeight = viewportSize.height,
+                        backdrop = sceneBackdrop,
                     )
                 }
             }
@@ -635,9 +687,12 @@ fun ClipFlowNavHost() {
             if (gestureBounds != null) {
                 PlayerGestureTarget(
                     bounds = gestureBounds,
-                    onDragStart = { },
                     onDrag = ::movePlayer,
-                    onDragEnd = { settlePlayer(expandProgress > if (showFullPlayer) 0.65f else 0.35f) },
+                    onDragEnd = { velocityY ->
+                        settlePlayer(
+                            shouldExpandPlayer(expandProgress, velocityY, showFullPlayer),
+                        )
+                    },
                 )
             }
         }

@@ -1,6 +1,7 @@
 package com.qihe.clipflow.ui.music.lyric
 
 import com.qihe.clipflow.data.music.lyric.LyricDocument
+import com.qihe.clipflow.data.preferences.LyricSettings
 import com.qihe.clipflow.data.music.lyric.LyricLine
 import com.qihe.clipflow.data.music.lyric.LyricWord
 import org.json.JSONArray
@@ -21,5 +22,26 @@ class AmllLyricSerializationTest {
         assertEquals("你好", line.getString("translatedLyric"))
         assertTrue(line.getBoolean("isDuet"))
         assertEquals("世界", line.getJSONArray("words").getJSONObject(1).getString("word"))
+    }
+
+    @Test
+    fun sendsAllLyricAppearanceSettingsToTheOfficialRenderer() {
+        val json = org.json.JSONObject(
+            LyricSettings(blur = true, fontSizeSp = 36, fontWeight = 600, spring = false, scale = false, wordFadeWidth = 0.8f).toAmllJson(),
+        )
+        assertTrue(json.getBoolean("blur"))
+        assertEquals(36, json.getInt("fontSize"))
+        assertEquals(600, json.getInt("fontWeight"))
+        assertEquals(false, json.getBoolean("spring"))
+        assertEquals(false, json.getBoolean("scale"))
+        assertEquals(0.8, json.getDouble("wordFadeWidth"), 0.001)
+    }
+
+    @Test
+    fun invalidLyricSettingsAreClampedBeforePersistence() {
+        val settings = LyricSettings(fontSizeSp = 4, fontWeight = 100, wordFadeWidth = 9f).sanitized()
+        assertEquals(20, settings.fontSizeSp)
+        assertEquals(400, settings.fontWeight)
+        assertEquals(1f, settings.wordFadeWidth)
     }
 }

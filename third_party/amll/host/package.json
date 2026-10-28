@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild main.js --bundle --format=iife --minify --legal-comments=inline --external:gl-matrix --external:@pixi/app --external:@pixi/core --external:@pixi/display --external:@pixi/filter-blur --external:@pixi/filter-bulge-pinch --external:@pixi/filter-color-matrix --external:@pixi/sprite --outfile=../../../app/src/main/assets/amll/amll.js"
+    "build": "esbuild main.js --bundle --format=iife --minify --legal-comments=inline --loader:.ts=ts --loader:.css=css --define:import.meta.env.DEV=false --outfile=../../../app/src/main/assets/amll/amll.js"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "0.6.0",

@@ -59,11 +59,12 @@ fun MusicPlayerScreen(
     onBack: () -> Unit,
     onCoverBounds: (Rect) -> Unit = {},
     expansionProgress: () -> Float = { 1f },
+    modifier: Modifier = Modifier,
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     val track = state.current
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier.fillMaxSize().background(Color.Black)) {
         AsyncImage(
             model = track?.coverUrl,
             contentDescription = null,

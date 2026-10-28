@@ -72,8 +72,8 @@ fun MiniPlayerBar(
                         shape = { shape },
                         effects = {
                             colorControls(contrast = glassStyle.contrast, saturation = 1.45f)
-                            if (glass.extraBlur > 0f) blur(glass.extraBlur.dp.toPx())
-                            lens(glass.lensBlur.dp.toPx(), glass.refraction.dp.toPx())
+                            if (glass.extraBlur > 0f) blur(glass.extraBlur.dp.toPx() * (1f - revealProgress))
+                            lens(glass.lensBlur.dp.toPx(), glass.refraction.dp.toPx() * (1f - revealProgress))
                         },
                     )
                 })

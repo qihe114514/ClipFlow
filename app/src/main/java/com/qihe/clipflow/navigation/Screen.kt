@@ -43,6 +43,7 @@ sealed class Screen(val route: String) {
         )
     }
     data object Settings : Screen("settings")
+    data object LyricSettings : Screen("lyric-settings")
     data object Personalization : Screen("personalization")
     data object About : Screen("about")
     data object OpenSource : Screen("open-source")
@@ -79,6 +80,7 @@ val bottomNavItems = listOf(
 val secondaryRoutes = setOf(
     Screen.History.route,
     Screen.Settings.route,
+    Screen.LyricSettings.route,
     Screen.Personalization.route,
     Screen.About.route,
     Screen.OpenSource.route,

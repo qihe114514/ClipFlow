@@ -7,14 +7,20 @@ import android.webkit.WebViewClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,6 +33,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import com.qihe.clipflow.data.music.lyric.LyricDocument
 import com.qihe.clipflow.data.music.player.PlayerUiState
+import com.qihe.clipflow.data.preferences.AppPreferences
+import com.qihe.clipflow.data.preferences.LyricSettings
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,8 +62,13 @@ fun AmllLyricView(
     val latestLines = rememberUpdatedState(lines)
     val latestPosition = rememberUpdatedState(positionMs)
     val latestPlaying = rememberUpdatedState(playerState?.isPlaying ?: true)
+    val preferences = remember { AppPreferences(context) }
+    val lyricSettings by preferences.lyricSettings.collectAsState(initial = LyricSettings.DEFAULT)
+    val latestSettings = remember { mutableStateOf(lyricSettings) }
+    SideEffect { latestSettings.value = lyricSettings }
     var loaded by remember { mutableStateOf(false) }
-    var loadError by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var loadGeneration by remember { mutableIntStateOf(0) }
     val webView = remember {
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -62,20 +77,37 @@ fun AmllLyricView(
             settings.allowContentAccess = false
             settings.domStorageEnabled = false
             settings.mediaPlaybackRequiresUserGesture = true
-            addJavascriptInterface(object {
-                @JavascriptInterface fun onSeek(position: Double) {
-                    post { seek.value?.invoke(position.toLong()) }
-                }
-            }, "ClipFlowLyrics")
         }
     }
     fun pushState() {
         webView.evaluateJavascript(
             "window.clipFlowLyrics?.setLines(${JSONObject.quote(latestLines.value)});" +
                 "window.clipFlowLyrics?.setPosition(${latestPosition.value});" +
-                "window.clipFlowLyrics?.setPlaying(${latestPlaying.value})",
+                "window.clipFlowLyrics?.setPlaying(${latestPlaying.value});" +
+                "window.clipFlowLyrics?.setSettings(${latestSettings.value.toAmllJson()})",
             null,
         )
+    }
+    DisposableEffect(webView) {
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface fun onSeek(position: Double) {
+                webView.post { seek.value?.invoke(position.toLong()) }
+            }
+            @JavascriptInterface fun onReady() {
+                webView.post {
+                    loaded = true
+                    loadError = null
+                    pushState()
+                }
+            }
+            @JavascriptInterface fun onError(message: String) {
+                webView.post {
+                    loaded = false
+                    loadError = message.take(160)
+                }
+            }
+        }, "ClipFlowLyrics")
+        onDispose { webView.removeJavascriptInterface("ClipFlowLyrics") }
     }
     webView.webViewClient = object : WebViewClient() {
         @Deprecated("Required for local asset loading on all supported Android versions")
@@ -84,31 +116,47 @@ fun AmllLyricView(
             view.evaluateJavascript("window.amllReady === true") { result ->
                 if (result == "true") {
                     loaded = true
+                    loadError = null
                     pushState()
-                } else {
-                    loadError = true
+                } else if (loadError == null) {
+                    view.evaluateJavascript(
+                        "(window.clipFlowInitError || 'AMLL 脚本未初始化').replace(/</g, '')",
+                    ) { message -> loadError = message?.trim('"').orEmpty().take(160) }
                 }
             }
         }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) loadError = true
+            if (request.isForMainFrame) loadError = error.description.toString()
         }
     }
-    LaunchedEffect(webView) { webView.loadUrl("file:///android_asset/amll/index.html") }
+    LaunchedEffect(webView, loadGeneration) {
+        loaded = false
+        loadError = null
+        val settings = withTimeoutOrNull(3_000) { preferences.lyricSettings.first() } ?: LyricSettings.DEFAULT
+        latestSettings.value = settings
+        webView.loadUrl("file:///android_asset/amll/index.html")
+    }
     LaunchedEffect(webView, lines, loaded) {
         if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setLines(${JSONObject.quote(lines)})", null)
     }
     LaunchedEffect(webView, positionMs, loaded) {
         if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setPosition($positionMs)", null)
     }
+    LaunchedEffect(webView, lyricSettings, loaded) {
+        if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setSettings(${lyricSettings.toAmllJson()})", null)
+    }
     LaunchedEffect(webView, playerState?.isPlaying, loaded) {
         if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setPlaying(${playerState?.isPlaying ?: true})", null)
     }
     Box(modifier.fillMaxSize()) {
         AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
-        if (loadError) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("AMLL 歌词加载失败，请重新打开播放页", color = inactiveColor)
+        loadError?.let { error ->
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.weight(1f))
+                Text("AMLL 歌词加载失败", color = inactiveColor)
+                if (error.isNotBlank()) Text(error, color = inactiveColor, textAlign = TextAlign.Center)
+                TextButton(onClick = { loadGeneration++ }) { Text("重试", color = inactiveColor) }
+                Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -120,6 +168,15 @@ fun AmllLyricView(
         }
     }
 }
+
+internal fun LyricSettings.toAmllJson(): String = JSONObject()
+    .put("blur", blur)
+    .put("fontSize", fontSizeSp)
+    .put("fontWeight", fontWeight)
+    .put("spring", spring)
+    .put("scale", scale)
+    .put("wordFadeWidth", wordFadeWidth.toDouble())
+    .toString()
 
 internal fun LyricDocument.toAmllJson(): String = JSONArray().apply {
     lines.forEach { line ->
