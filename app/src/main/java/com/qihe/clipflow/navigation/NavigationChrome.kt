@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -64,13 +65,8 @@ fun ClipFlowTopBar(
     navController: NavHostController,
     modifier: Modifier = Modifier,
 ) {
-    val isDetailPage = currentRoute in setOf(
-        Screen.History.route,
-        Screen.Settings.route,
-        Screen.Personalization.route,
-        Screen.About.route,
-        Screen.OpenSource.route,
-    )
+    // 用 Screen.kt 里的唯一来源，避免两处集合不同步导致「设置页又出现 B 站按钮」。
+    val isDetailPage = isSecondaryRoute(currentRoute)
     CenterAlignedTopAppBar(
         navigationIcon = {
             if (isDetailPage) {
@@ -189,12 +185,23 @@ fun FloatingBottomBar(
             )
             // 二级页里底栏只是被盖住，触摸仍需显式拦掉，
             // 否则页面空白处的点击会穿透到看不见的 tab 上。
+            //
+            // 必须用 PointerEventPass.Initial：Main pass 是自叶向根派发，
+            // 子 tab 的 clickable 会先消费并回调，父节点再 consume 已经晚了。
             .then(
                 if (interactive) {
                     Modifier
                 } else {
                     Modifier
-                        .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent().changes.forEach { it.consume() } } } }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                        .changes
+                                        .forEach { it.consume() }
+                                }
+                            }
+                        }
                         .clearAndSetSemantics { }
                 }
             ),

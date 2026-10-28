@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
@@ -289,26 +288,20 @@ fun ClipFlowNavHost() {
                     //  2. 二级页是不透明整页内容，会自然盖住底栏；
                     //  3. 预测性返回手势揭开主页面时，底栏跟着内容一起被揭开。
                     //
-                    // 所以这里**不按路由隐藏**：隐藏交给二级页盖住即可。
-                    // 若按路由隐藏，预览期路由仍是二级页，底栏根本不会被组合出来，
-                    // 于是预览里露出的主界面缺底栏——这正是之前反复没修掉的问题
-                    // （预览期 NavController 不出栈，visibleEntries 也不更新，
-                    //  AOSP 的 NavHost 源码里明确注释了这一点）。
+                    // 所以这里**不按路由隐藏**，也不加 alpha 动画：
+                    // 预览期 NavController 只 prepareForTransition、不真正出栈，
+                    // currentRoute 仍是二级页（AOSP 源码里明确注释了 previous entry
+                    // 不会出现在 visibleEntries）。任何按路由做的视觉门控——隐藏、
+                    // 淡出、透明度——都会在预览期把底栏一起抹掉，让被揭开的主界面
+                    // 缺一块。只有「始终组合、交给页面遮挡」这个结构解在预览期才成立。
                     //
-                    // 代价是二级页的进场动画期间（页面还在淡入、只占屏幕右侧 2/3）
-                    // 底栏会短暂透出。用 alpha 跟随路由淡出，让过渡期也不露馅；
-                    // 返回时路由已变为主页面，alpha 立刻回到 1，正好配合手势揭开。
-                    val bottomBarAlpha by animateFloatAsState(
-                        targetValue = if (currentRoute in primaryRoutes) 1f else 0f,
-                        animationSpec = tween(160),
-                        label = "bottomBarAlpha",
-                    )
+                    // 代价是二级页进场动画的头 ~120ms（页面只占右侧 2/3 且尚在淡入）
+                    // 能看到底栏。这是可接受的：底栏本就属于主页面，随主页面一起被盖住。
                     if (!showFullPlayer) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.BottomCenter)
-                                .graphicsLayer { alpha = bottomBarAlpha }
                         ) {
                             FloatingBottomBar(
                                 prefs = prefs,
