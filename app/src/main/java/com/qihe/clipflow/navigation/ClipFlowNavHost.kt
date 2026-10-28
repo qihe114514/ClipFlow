@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
@@ -285,7 +286,7 @@ fun ClipFlowNavHost() {
                     // ========== 悬浮底栏 ==========
                     // 必须放在 NavHost **之前**（即 z 序更低）：
                     //  1. 主页面在 NavHost 里是透明占位，底栏照样可见；
-                    //  2. 二级页是不透明的整页内容，会自然盖住底栏；
+                    //  2. 二级页是不透明整页内容，会自然盖住底栏；
                     //  3. 预测性返回手势揭开主页面时，底栏跟着内容一起被揭开。
                     //
                     // 所以这里**不按路由隐藏**：隐藏交给二级页盖住即可。
@@ -293,11 +294,21 @@ fun ClipFlowNavHost() {
                     // 于是预览里露出的主界面缺底栏——这正是之前反复没修掉的问题
                     // （预览期 NavController 不出栈，visibleEntries 也不更新，
                     //  AOSP 的 NavHost 源码里明确注释了这一点）。
+                    //
+                    // 代价是二级页的进场动画期间（页面还在淡入、只占屏幕右侧 2/3）
+                    // 底栏会短暂透出。用 alpha 跟随路由淡出，让过渡期也不露馅；
+                    // 返回时路由已变为主页面，alpha 立刻回到 1，正好配合手势揭开。
+                    val bottomBarAlpha by animateFloatAsState(
+                        targetValue = if (currentRoute in primaryRoutes) 1f else 0f,
+                        animationSpec = tween(160),
+                        label = "bottomBarAlpha",
+                    )
                     if (!showFullPlayer) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.BottomCenter)
+                                .graphicsLayer { alpha = bottomBarAlpha }
                         ) {
                             FloatingBottomBar(
                                 prefs = prefs,
@@ -316,6 +327,9 @@ fun ClipFlowNavHost() {
                                     }
                                 },
                                 modifier = Modifier.align(Alignment.BottomCenter),
+                                // 二级页里底栏只是被盖住，触摸与无障碍语义必须显式关掉，
+                                // 否则页面空白处的点击会穿透到看不见的 tab 上。
+                                interactive = currentRoute in primaryRoutes,
                             )
                         }
                     }

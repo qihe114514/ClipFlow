@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,6 +164,15 @@ fun FloatingBottomBar(
     primaryPagerState: PrimaryPagerState,
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * 是否允许交互。
+     *
+     * 底栏在所有页面都参与组合（这样预测性返回手势揭开主页面时它跟着一起露出），
+     * 二级页只是被不透明的页面盖住。但「视觉被遮挡」不等于「触摸被遮挡」：
+     * 二级页底部若是空白区域（如空历史页），点击会穿透到看不见的底栏上，
+     * 把用户从二级页踢回主页。所以二级页必须显式关掉交互与无障碍语义。
+     */
+    interactive: Boolean = true,
 ) {
     val bottomBarOrder by produceState(initialValue = bottomNavItems.map { it.route }) {
         prefs.bottomBarOrder.collect { value = it }
@@ -175,16 +186,27 @@ fun FloatingBottomBar(
             .padding(
                 bottom = BOTTOM_BAR_BOTTOM_MARGIN_DP.dp +
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            )
+            // 二级页里底栏只是被盖住，触摸仍需显式拦掉，
+            // 否则页面空白处的点击会穿透到看不见的 tab 上。
+            .then(
+                if (interactive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent().changes.forEach { it.consume() } } } }
+                        .clearAndSetSemantics { }
+                }
             ),
         selectedTabIndex = primaryPagerState.selectedPage,
-        onTabSelected = onTabSelected,
+        onTabSelected = { if (interactive) onTabSelected(it) },
         backdrop = backdrop,
         tabsCount = items.size,
     ) {
         items.forEachIndexed { index, item ->
             LiquidBottomTab(
                 selected = index == primaryPagerState.selectedPage,
-                onClick = { onTabSelected(index) },
+                onClick = { if (interactive) onTabSelected(index) },
             ) {
                 androidx.compose.material3.Icon(
                     imageVector = item.selectedIcon,
