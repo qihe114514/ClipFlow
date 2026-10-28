@@ -31,7 +31,17 @@ sealed class Screen(val route: String) {
             return "$route?$sourceUrlArgument=${Uri.encode(sourceUrl)}"
         }
     }
-    data object History : Screen("history")
+    data object History : Screen("history") {
+        const val tabArgument = "tab"
+        val destinationRoute = "$route?$tabArgument={$tabArgument}"
+        fun withTab(tab: String) = "$route?$tabArgument=$tab"
+    }
+
+    companion object {
+        fun historyRouteFor(sourceRoute: String?): String = History.withTab(
+            if (sourceRoute == Music.route) Music.route else Video.route,
+        )
+    }
     data object Settings : Screen("settings")
     data object Personalization : Screen("personalization")
     data object About : Screen("about")

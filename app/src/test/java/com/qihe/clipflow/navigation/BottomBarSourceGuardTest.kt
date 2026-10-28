@@ -116,4 +116,56 @@ class BottomBarSourceGuardTest {
             hostSource.contains("val showBottomBar"),
         )
     }
+
+    /**
+     * 底栏不许采样它自己所处的那张录制图层。
+     *
+     * 4.5.9 首帧必崩（RenderThread 上 prepareTreeImpl 递归 256 层栈溢出）的根因就是：
+     * 底栏被移进了 `contentLayerBackdrop(sceneBackdrop)` 的子树，却仍然
+     * `backdrop = sceneBackdrop` —— 录制该图层的同时又把它画进来，形成 RenderNode
+     * 自引用环。任何人再把这行改回 sceneBackdrop 都会重新引入这个原生崩溃。
+     */
+    @Test
+    fun bottomBarDoesNotSampleItsOwnRecordingLayer() {
+        val expression = callExpression()
+        assertFalse(
+            "底栏的 backdrop 参数不能是 sceneBackdrop：底栏就画在 sceneBackdrop 的" +
+                "录制子树里，采样它会形成图层自引用，首帧必崩。请改用 floatingBackdrop。",
+            expression.contains("backdrop = sceneBackdrop"),
+        )
+        assertTrue(
+            "底栏应采样 floatingBackdrop（壁纸层 + 主页面层的组合）。",
+            expression.contains("backdrop = floatingBackdrop"),
+        )
+    }
+
+    /**
+     * 下载药丸与底栏是同一个坑：它也在 `contentLayerBackdrop(sceneBackdrop)`
+     * 的录制子树里，经 `LocalLiquidBackdrop` 拿到采样源。
+     *
+     * 药丸默认不可见（AnimatedVisibility），所以把它接回 sceneBackdrop 不会
+     * 在启动时崩，而是等用户真正下载、药丸首次绘制时才崩——更难排查。
+     *
+     * 只检查 `DownloadPill(` 之前那一小段：顶栏与迷你条在录制子树之外，
+     * 它们继续用 sceneBackdrop 是正确的，不能一并断言。
+     */
+    @Test
+    fun downloadPillDoesNotSampleItsOwnRecordingLayer() {
+        val start = hostSource.indexOf("DownloadPill(")
+        assertTrue("源码里找不到 DownloadPill( 调用", start >= 0)
+        val callLine = hostSource.substring(0, start).count { it == '\n' }
+        val before = hostSource.lines()
+            .subList((callLine - 6).coerceAtLeast(0), callLine + 1)
+            .joinToString("\n")
+        assertTrue(
+            "下载药丸外层必须 provide floatingBackdrop，否则药丸在 sceneBackdrop " +
+                "的录制子树里采样同一图层，首次可见时即自引用崩溃。实际上下文：\n$before",
+            before.contains("LocalLiquidBackdrop provides floatingBackdrop"),
+        )
+        assertFalse(
+            "下载药丸外层不能 provide sceneBackdrop：药丸就画在 sceneBackdrop 的" +
+                "录制子树里，采样它会形成图层自引用。",
+            before.contains("LocalLiquidBackdrop provides sceneBackdrop"),
+        )
+    }
 }

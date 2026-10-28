@@ -5,7 +5,7 @@
 复制任意链接粘贴到 ClipFlow：抖音 / 小红书 / B 站自动识别平台，网易云歌曲、歌单、专辑可批量下载并自动封装封面与逐字歌词。界面基于 Jetpack Compose 与液态玻璃效果构建，支持壁纸动态取色、底栏拖动排序和 Android 预测性返回。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.3.5-6B9DFC" alt="版本 4.3.5" />
+  <img src="https://img.shields.io/badge/version-4.6.0-6B9DFC" alt="版本 4.5.10" />
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84" alt="Android 10+" />
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="GPLv3" />
 </p>
@@ -32,7 +32,7 @@
 
 [下载最新版 APK](https://github.com/qihe114514/ClipFlow/releases/latest) · [查看所有版本](https://github.com/qihe114514/ClipFlow/releases)
 
-当前构建：**v4.3.5**（versionCode **102**）· 最低支持：**Android 10（API 29）** · 目标 SDK：**API 37**
+当前构建：**v4.6.0**（versionCode **117**）· 最低支持：**Android 10（API 29）** · 目标 SDK：**API 37**
 
 Releases 页面上的可下载版本以实际发布记录为准；README 与 `RELEASE_NOTES_v*.md` 描述的是仓库当前构建。
 
@@ -61,7 +61,7 @@ Releases 页面上的可下载版本以实际发布记录为准；README 与 `RE
 ### 应用内播放器
 
 - 全屏播放器仿 Apple Music：封面高斯模糊铺底、点击封面切换歌词、可拖动进度条、随机 / 上一首 / 播放暂停 / 下一首 / 循环（关 / 列表 / 单曲）。
-- 逐字歌词对齐 AMLL 动效：当前行放大加粗，其余行按距离递减字号与透明度、远处轻微模糊；字级渐变让每个字按自己的时间逐一亮起，翻译与背景和声分行展示。
+- 逐字歌词使用官方 AMLL Core 0.6.0 本地渲染，关闭歌词模糊，按播放帧同步逐字时间轴，支持翻译、音译和背景和声。
 - 全局迷你播放条常驻底栏上方，任意页面都能暂停、继续或进入播放器；系统返回键先收起播放器。
 - 播放器接管音频焦点，来电或其他应用播放时自动让出。
 

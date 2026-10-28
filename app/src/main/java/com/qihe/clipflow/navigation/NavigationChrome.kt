@@ -104,17 +104,19 @@ fun ClipFlowTopBar(
             // 常驻的 B 站登录入口（用户要求它「一直保留」）。
             // 二级页面（设置 / 历史 / 关于等）不显示账号入口：那里没有解析场景，
             // 多一个登录按钮只会干扰「当前在什么页面」的判断。
-            if (!isDetailPage) {
+            if (currentRoute == Screen.Video.route || currentRoute == Screen.Music.route) {
                 if (currentRoute == Screen.Music.route) {
                     NeteaseAccountAction()
                 } else {
                     BilibiliAccountAction()
                 }
                 Spacer(Modifier.width(8.dp))
+            }
+            if (!isDetailPage) {
                 GlassIconButton(
                     icon = ClipFlowIcons.History,
-                    contentDescription = "历史",
-                    onClick = { navController.navigate(Screen.History.route) },
+                    contentDescription = if (currentRoute == Screen.Music.route) "音乐历史" else "视频历史",
+                    onClick = { navController.navigate(Screen.historyRouteFor(currentRoute)) },
                 )
                 Spacer(Modifier.width(8.dp))
                 GlassIconButton(
@@ -214,7 +216,8 @@ fun FloatingBottomBar(
                 selected = index == primaryPagerState.selectedPage,
                 onClick = { if (interactive) onTabSelected(index) },
             ) {
-                androidx.compose.material3.Icon(
+                com.qihe.clipflow.ui.icons.AnimatedIcon(
+                    active = index == primaryPagerState.selectedPage,
                     imageVector = item.selectedIcon,
                     contentDescription = item.label,
                     modifier = Modifier

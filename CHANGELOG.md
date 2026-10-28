@@ -1,5 +1,25 @@
 # ClipFlow 更新日志
 
+## v4.6.0（2026-10-28）
+### 登录、歌词与播放器交互重做
+
+- 网易云扫码切换到 `interface.music.163.com` 的 type=3 协议和桌面客户端 UA，保留登录凭证加密存储与错误提示。
+- 顶栏账号按页面显示：视频页为 B 站，音乐页为网易云，首页不再显示账号；历史入口自动进入对应分类。
+- 迷你播放器使用同一进度驱动卡片背景与真实缩略图的展开、上滑、下滑和关闭；二级页底距变化使用缓出曲线。
+- 歌词改用官方 AMLL Core 0.6.0 本地资源，去掉旧仿写、普通歌词档位与歌词模糊，保留对应源码和许可。
+- 队列遮罩独立淡入，抽屉保留上滑；播放/暂停连续形变，交互图标统一 Lucide 描边规范。
+- 修复独立评审发现的拖拽回调重启、封面起点、状态恢复、AMLL 帧调度与加载失败无提示等问题。
+
+
+## v4.5.10（2026-10-28）
+### 紧急修复：打开即闪退
+
+- **修复首帧原生崩溃**：v4.5.9 冷启动约 1 秒即 `SIGSEGV`，无 Java 异常。根因是图层自引用——v4.5.3 把悬浮底栏移进了 `contentLayerBackdrop(sceneBackdrop)` 的录制子树，底栏却仍用 `backdrop = sceneBackdrop`，等于录制某图层时又把它画进来。RenderNode 出现循环，hwui 的 `prepareTreeImpl` 无限递归打穿 RenderThread 栈。
+- 修复方式：主页面单独录一层 `pageBackdrop`，底栏与下载药丸改采样 `combined(壁纸层, pageBackdrop)`。玻璃观感不变。
+- **下载药丸的同源隐患一并修掉**：它同样在录制子树里采样 `sceneBackdrop`，只在下载时才可见故未暴露。
+- **新增回归防线**：`BottomBarSourceGuardTest` 断言底栏采样 `floatingBackdrop`、下载药丸外层 provide `floatingBackdrop`；两条均实测改回 `sceneBackdrop` 会立刻失败。
+- 版本号 4.5.10（versionCode 116）。
+
 ## v4.3.5（2026-10-27）
 ### 第五轮自查与加固
 

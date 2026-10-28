@@ -27,7 +27,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
@@ -55,11 +57,26 @@ import com.qihe.clipflow.ui.theme.XiaohongshuAccent
 import java.util.*
 
 
+private class HistoryViewModelFactory(
+    private val initialTab: HistoryTab,
+) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        val application = extras[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!
+        @Suppress("UNCHECKED_CAST")
+        return HistoryViewModel(application, initialTab) as T
+    }
+}
+
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(
     navController: NavHostController,
-    viewModel: HistoryViewModel = viewModel()
+    initialTab: HistoryTab = HistoryTab.VIDEO,
+    viewModel: HistoryViewModel = viewModel(
+        key = "history-${initialTab.key}",
+        factory = HistoryViewModelFactory(initialTab),
+    )
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current

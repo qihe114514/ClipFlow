@@ -2,6 +2,8 @@ package com.qihe.clipflow.navigation
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.navigationBars
@@ -23,8 +25,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop as contentLayerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberContentLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.ui.components.PrivacyConsentDialog
 import com.qihe.clipflow.util.IncomingShare
@@ -50,21 +55,39 @@ import com.qihe.clipflow.ui.component.glassEffectsFor
 import com.qihe.clipflow.ui.component.wallpaperContrastScale
 import com.qihe.clipflow.ui.component.SecondaryPageEasing
 import com.qihe.clipflow.data.music.player.MusicPlayerHolder
-import com.qihe.clipflow.ui.music.lyric.DevicePerformanceDetector
-import com.qihe.clipflow.ui.music.lyric.LyricRenderMode
-import com.qihe.clipflow.ui.music.lyric.resolveLyricRenderMode
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
+import com.qihe.clipflow.ui.music.player.PlayerExpansionGeometry
+import com.qihe.clipflow.ui.music.player.PlayerExpansionLayer
+import com.qihe.clipflow.ui.music.player.PlayerGestureTarget
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import coil.compose.AsyncImage
+import com.kyant.shapes.RoundedCornerStyle
+import com.kyant.shapes.RoundedRectangle
+import kotlin.math.roundToInt
 
 /** 迷你播放条与底栏之间的间隙：贴在一起会被读成同一条控件。 */
 private const val MINI_PLAYER_GAP_DP = 10
 
-/** 播放器展开/收起动画时长；迷你条的淡出必须与之一致。 */
+/** 播放器展开/收起动画时长；同一进度驱动共享几何。 */
 private const val PLAYER_EXPAND_MILLIS = 360
 
 
@@ -176,29 +199,45 @@ fun ClipFlowNavHost() {
     val musicPlayer = remember { MusicPlayerHolder.get(context) }
     val playerState by musicPlayer.state.collectAsState()
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+    var playerTransitionActive by rememberSaveable { mutableStateOf(false) }
+    var playerGestureDirection by remember { mutableIntStateOf(0) }
+    val expansion = rememberSaveable(
+        saver = androidx.compose.runtime.saveable.Saver(
+            save = { it.value },
+            restore = { androidx.compose.animation.core.Animatable(it) },
+        ),
+    ) { androidx.compose.animation.core.Animatable(if (showFullPlayer) 1f else 0f) }
+    val expandProgress = expansion.value
+    val playerScope = rememberCoroutineScope()
+    var miniPlayerBounds by remember { mutableStateOf<Rect?>(null) }
+    var miniCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var fullCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // 歌词渲染档位：设置里可选 auto/amll/plain，auto 时按 CPU 档位决定。
-    val lyricRenderModeKey by produceState(initialValue = "auto") {
-        prefs.lyricRenderMode.collect { value = it }
-    }
-    val resolvedLyricMode = remember(lyricRenderModeKey) {
-        resolveLyricRenderMode(
-            LyricRenderMode.fromKey(lyricRenderModeKey),
-            DevicePerformanceDetector.detect(),
-        )
+    fun settlePlayer(expanded: Boolean) {
+        playerGestureDirection = 0
+        playerScope.launch {
+            showFullPlayer = expanded
+            expansion.animateTo(if (expanded) 1f else 0f, tween(PLAYER_EXPAND_MILLIS, easing = SecondaryPageEasing))
+            if (!expanded) {
+                showFullPlayer = false
+                playerTransitionActive = false
+            }
+        }
     }
 
-    // 迷你条 → 全屏播放器的共享元素过渡。
-    //
-    // 两端各自插值，避免出现「放大后消失」或「先出现再放大」的跳变：
-    // 迷你条一侧的封面边放大边淡出，全屏一侧的封面从小尺寸淡入并放大到位。
-    val expandProgress by animateFloatAsState(
-        targetValue = if (showFullPlayer) 1f else 0f,
-        animationSpec = tween(PLAYER_EXPAND_MILLIS, easing = SecondaryPageEasing),
-        label = "playerExpand",
-    )
-    val miniCoverScale = 1f + expandProgress * 1.8f
-    val miniCoverAlpha = (1f - expandProgress).coerceIn(0f, 1f)
+    fun movePlayer(deltaY: Float) {
+        if (playerGestureDirection == 0 && deltaY != 0f) {
+            playerGestureDirection = if (deltaY < 0f) 1 else -1
+        }
+        if (deltaY < 0f) playerTransitionActive = true
+        val height = viewportSize.height.toFloat()
+        if (height > 0f) {
+            playerScope.launch { expansion.snapTo((expansion.value - deltaY / height).coerceIn(0f, 1f)) }
+        }
+    }
+
+    // ExpansionLayer interpolates actual measured bounds for both cover and backdrop.
 
 
     LaunchedEffect(currentRoute, primaryRoutes) {
@@ -225,8 +264,20 @@ fun ClipFlowNavHost() {
             }
     }
 
-    val sceneBackdrop = rememberContentLayerBackdrop { drawContent() }
+    val sceneBackdrop = rememberLayerBackdrop { drawContent() }
 
+    // 悬浮控件（底栏、下载药丸）必须采样一个**不包含自己**的图层。
+    //
+    // `layerBackdrop` 在绘制子树时把内容录进 GraphicsLayer；若正在录制的子树里
+    // 有节点又绘制同一个图层去取「背后」，就构成 RenderNode 自引用，hwui 的
+    // prepareTreeImpl 会无限自我递归，把 RenderThread 的 8MB 栈打穿
+    // （首帧 SIGSEGV/SEGV_ACCERR，栈里是数百层重复的 prepareTreeImpl）。
+    // v4.5.3 把悬浮底栏移进 sceneBackdrop 的子树后正是踩了这个坑。
+    //
+    // 所以把「主页面内容」单独录一层 pageBackdrop（只含 MainPager，不含任何
+    // 悬浮控件）。底栏与药丸采样 combined(壁纸层, pageBackdrop)，那恰好就是
+    // 它们在视觉上覆盖的东西，且永远画不到自己。
+    val pageBackdrop = rememberLayerBackdrop { drawContent() }
     // ========== 玻璃效果档位（个性化设置 → 全局 CompositionLocal） ==========
     val glassCardPresetKey by produceState(initialValue = IntensityPreset.MEDIUM.key) {
         prefs.glassCardPreset.collect { value = it }
@@ -252,7 +303,7 @@ fun ClipFlowNavHost() {
     )
 
     CompositionLocalProvider(LocalGlassStyle provides glassStyle) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { viewportSize = it.size }) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -260,6 +311,12 @@ fun ClipFlowNavHost() {
             ) {
                 BackgroundWallpaperLayer {
                     Box(modifier = Modifier.fillMaxSize()) {
+                // 悬浮控件（底栏、药丸）采样「壁纸层 + 主页面层」的组合，
+                // 两者都不包含这些控件本身，因此不会形成 RenderNode 自引用。
+                // 不能用 sceneBackdrop：它录制的是整棵内容树（含悬浮控件），
+                // 控件再采样它就是录制过程中画自己 —— 首帧栈溢出的那个 bug。
+                val wallpaperLayer = LocalLiquidBackdrop.current ?: emptyBackdrop()
+                val floatingBackdrop = rememberCombinedBackdrop(wallpaperLayer, pageBackdrop)
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = Color.Transparent,
@@ -271,6 +328,13 @@ fun ClipFlowNavHost() {
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
+                    // 主页面单独录一层：这一层的子树里没有任何悬浮控件，
+                    // 所以底栏/药丸采样它时不会画到自己（见 pageBackdrop 注释）。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(pageBackdrop)
+                    ) {
                     MainPager(
                         navController = navController,
                         pages = primaryItems,
@@ -282,6 +346,7 @@ fun ClipFlowNavHost() {
                         sourceToken = currentSourceToken,
                         interactive = currentRoute in primaryRoutes,
                     )
+                    }
 
                     // ========== 悬浮底栏 ==========
                     // 必须放在 NavHost **之前**（即 z 序更低）：
@@ -308,7 +373,7 @@ fun ClipFlowNavHost() {
                         ) {
                             FloatingBottomBar(
                                 prefs = prefs,
-                                backdrop = sceneBackdrop,
+                                backdrop = floatingBackdrop,
                                 primaryPagerState = primaryPagerState,
                                 onTabSelected = { index ->
                                     val route = primaryItems.getOrNull(index)?.route
@@ -402,8 +467,21 @@ fun ClipFlowNavHost() {
                                 }
                             )
                         ) { Spacer(Modifier.fillMaxSize()) }
-                        composable(Screen.History.route) {
-                            SecondaryPageBackground(wallpaperUri, wallpaperOpacityKey) { HistoryScreen(navController) }
+                        composable(
+                            route = Screen.History.destinationRoute,
+                            arguments = listOf(navArgument(Screen.History.tabArgument) {
+                                type = NavType.StringType
+                                defaultValue = Screen.Video.route
+                            }),
+                        ) { entry ->
+                            val tab = if (entry.arguments?.getString(Screen.History.tabArgument) == Screen.Music.route) {
+                                com.qihe.clipflow.ui.history.HistoryTab.MUSIC
+                            } else {
+                                com.qihe.clipflow.ui.history.HistoryTab.VIDEO
+                            }
+                            SecondaryPageBackground(wallpaperUri, wallpaperOpacityKey) {
+                                HistoryScreen(navController, initialTab = tab)
+                            }
                         }
                         composable(Screen.Settings.route) {
                             SecondaryPageBackground(wallpaperUri, wallpaperOpacityKey) { SettingsScreen(navController) }
@@ -425,7 +503,7 @@ fun ClipFlowNavHost() {
             val pillVisible by DownloadPillState.visible.collectAsState()
             val pillProgress by DownloadPillState.progress.collectAsState()
             val pillSpeed by DownloadPillState.speedText.collectAsState()
-            CompositionLocalProvider(LocalLiquidBackdrop provides sceneBackdrop) {
+            CompositionLocalProvider(LocalLiquidBackdrop provides floatingBackdrop) {
                 DownloadPill(
                     progress = pillProgress,
                     speedText = pillSpeed,
@@ -483,9 +561,18 @@ fun ClipFlowNavHost() {
         // 抬高量必须用底栏的真实占用高度（含系统导航栏 inset）再加间隙，
         // 否则手势导航与三键导航会有一边把卡片压在底栏上。
         val bottomBarHeight = bottomBarOccupiedHeight()
+        val miniPlayerBottomPadding by animateDpAsState(
+            targetValue = if (miniBarNeedsBottomBarSpace) {
+                bottomBarHeight + MINI_PLAYER_GAP_DP.dp
+            } else {
+                20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            },
+            animationSpec = tween(360, easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)),
+            label = "miniPlayerBottomPadding",
+        )
         AnimatedVisibility(
             visible = playerState.hasTrack && !showFullPlayer,
-            enter = fadeIn(tween(220)),
+            enter = EnterTransition.None,
             // 退出时长要和展开动画（360ms）一致：否则封面放大到一半，
             // 整条迷你卡就被移除了，看起来像闪一下。
             exit = fadeOut(tween(PLAYER_EXPAND_MILLIS)),
@@ -493,13 +580,7 @@ fun ClipFlowNavHost() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(
-                    bottom = if (miniBarNeedsBottomBarSpace) {
-                        bottomBarHeight + MINI_PLAYER_GAP_DP.dp
-                    } else {
-                        20.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    }
-                ),
+                .padding(bottom = miniPlayerBottomPadding),
         ) {
             // 迷你条在 BackgroundWallpaperLayer 之外，必须显式提供场景 backdrop，
             // 否则 LocalLiquidBackdrop 为空，drawBackdrop 采样不到任何内容，
@@ -507,31 +588,58 @@ fun ClipFlowNavHost() {
             CompositionLocalProvider(LocalLiquidBackdrop provides sceneBackdrop) {
                 MiniPlayerBar(
                     state = playerState,
-                    onExpand = { showFullPlayer = true },
+                    onExpand = { settlePlayer(true) },
                     onTogglePlay = musicPlayer::togglePlayPause,
-                    coverScale = miniCoverScale,
-                    coverAlpha = miniCoverAlpha,
+                    onCoverBounds = { miniCoverBounds = it },
+                    revealProgress = expandProgress,
+                    modifier = Modifier.onGloballyPositioned { miniPlayerBounds = it.boundsInRoot() },
                 )
             }
         }
 
         // ========== 全屏播放器（Apple Music 风格） ==========
         // 系统返回键先收起播放器，而不是退出应用。
-        BackHandler(enabled = showFullPlayer) { showFullPlayer = false }
-        // 不再用整屏上滑：展开动画本身已经是「卡片铺满屏幕」，
-        // 再叠一个位移会让模糊背景和目标位置错位。
-        AnimatedVisibility(
-            visible = showFullPlayer && playerState.hasTrack,
-            enter = fadeIn(tween(180, easing = SecondaryPageEasing)),
-            exit = fadeOut(tween(200, easing = SecondaryPageEasing)),
-        ) {
+        BackHandler(enabled = showFullPlayer || playerTransitionActive) { settlePlayer(false) }
+        if ((showFullPlayer || playerTransitionActive) && playerState.hasTrack) {
             MusicPlayerScreen(
                 player = musicPlayer,
                 state = playerState,
-                lyricMode = resolvedLyricMode,
-                onBack = { showFullPlayer = false },
-                revealProgress = expandProgress,
+                onBack = { settlePlayer(false) },
+                onCoverBounds = { fullCoverBounds = it },
+                expansionProgress = { expandProgress },
             )
+            val mini = miniPlayerBounds
+            val miniCover = miniCoverBounds
+            val cover = fullCoverBounds
+            if (mini != null && miniCover != null && cover != null) {
+                if (expandProgress < 0.999f) {
+                    PlayerExpansionLayer(
+                        coverUrl = playerState.current?.coverUrl,
+                        progress = expandProgress,
+                        geometry = PlayerExpansionGeometry(mini, miniCover, cover),
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height,
+                    )
+                }
+            }
+        }
+        if (playerState.hasTrack) {
+            val mini = miniPlayerBounds
+            val miniCover = miniCoverBounds
+            val cover = fullCoverBounds
+            val gestureBounds = if (showFullPlayer && miniCover != null && cover != null) {
+                com.qihe.clipflow.ui.music.player.expansionBounds(miniCover, cover, expandProgress)
+            } else {
+                mini
+            }
+            if (gestureBounds != null) {
+                PlayerGestureTarget(
+                    bounds = gestureBounds,
+                    onDragStart = { },
+                    onDrag = ::movePlayer,
+                    onDragEnd = { settlePlayer(expandProgress > if (showFullPlayer) 0.65f else 0.35f) },
+                )
+            }
         }
         }
     }

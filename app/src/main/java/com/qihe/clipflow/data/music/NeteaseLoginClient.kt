@@ -6,31 +6,21 @@ import com.qihe.clipflow.util.AppHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.net.URLEncoder
 
-/**
- * 网易云扫码登录。
- *
- * 官方 Web 端二维码接口：
- * 1. `POST /api/login/qrcode/unikey` 拿 key；
- * 2. 二维码内容为 `https://music.163.com/login?codekey=<key>`；
- * 3. 轮询 `POST /api/login/qrcode/client/login`：
- *    800 过期 / 801 等待扫码 / 802 已扫码待确认 / 803 登录成功。
- *
- * 803 的响应会 Set-Cookie（MUSIC_U 等），把它整串保存下来即可作为后续请求的登录态。
- */
 class NeteaseLoginClient(
     private val gson: Gson = Gson(),
+    private val client: OkHttpClient = AppHttp.shared,
+    private val loginBase: String = "https://interface.music.163.com",
+    private val accountBase: String = "https://music.163.com",
 ) {
 
     suspend fun createQrCode(): Result<NeteaseQrCode> = withContext(Dispatchers.IO) {
         rethrowOnCancel {
-            val json = post(
-                path = "/api/login/qrcode/unikey",
-                form = mapOf("type" to "1"),
-            )
+            val json = post("/api/login/qrcode/unikey", mapOf("type" to QR_PROTOCOL_TYPE)).first
             val key = json.get("unikey")?.asString
             if (json.get("code")?.asInt != 200 || key.isNullOrBlank()) {
                 throw IOException(json.get("message")?.asString ?: "二维码获取失败")
@@ -39,15 +29,11 @@ class NeteaseLoginClient(
         }
     }
 
-    /**
-     * 轮询扫码状态。
-     * @return 成功时 [NeteaseQrPoll.cookie] 为完整 Cookie 串。
-     */
     suspend fun poll(key: String): Result<NeteaseQrPoll> = withContext(Dispatchers.IO) {
         rethrowOnCancel {
-            val (json, setCookies) = postWithHeaders(
+            val (json, setCookies) = post(
                 path = "/api/login/qrcode/client/login",
-                form = mapOf("key" to key, "type" to "1"),
+                form = mapOf("key" to key, "type" to QR_PROTOCOL_TYPE),
             )
             when (json.get("code")?.asInt) {
                 800 -> NeteaseQrPoll(NeteaseQrStatus.EXPIRED, message = "二维码已过期")
@@ -64,6 +50,10 @@ class NeteaseLoginClient(
                         NeteaseQrPoll(NeteaseQrStatus.SUCCESS, cookie = cookie)
                     }
                 }
+                8821, -462 -> NeteaseQrPoll(
+                    NeteaseQrStatus.ERROR,
+                    message = "网易云要求验证当前登录环境，请更换网络后重试",
+                )
                 else -> NeteaseQrPoll(
                     NeteaseQrStatus.ERROR,
                     message = json.get("message")?.asString ?: "登录状态未知",
@@ -72,10 +62,9 @@ class NeteaseLoginClient(
         }
     }
 
-    /** 用 Cookie 换取账号资料并落盘。 */
     suspend fun fetchAccount(cookie: String): Result<NeteaseAccount> = withContext(Dispatchers.IO) {
         rethrowOnCancel {
-            val json = get("/api/nuser/account/get", emptyMap(), cookie)
+            val json = get("/api/nuser/account/get", cookie)
             val profile = json.getAsJsonObject("profile")
                 ?: throw IOException("登录状态无效，请重新扫码")
             val account = NeteaseAccount(
@@ -89,40 +78,32 @@ class NeteaseLoginClient(
         }
     }
 
-    private fun post(path: String, form: Map<String, String>): JsonObject =
-        postWithHeaders(path, form).first
-
-    private fun postWithHeaders(path: String, form: Map<String, String>): Pair<JsonObject, List<String>> {
+    private fun post(path: String, form: Map<String, String>): Pair<JsonObject, List<String>> {
         val body = form.entries.joinToString("&") { (key, value) ->
             "$key=" + URLEncoder.encode(value, "UTF-8")
         }.toRequestBody()
         val request = Request.Builder()
-            .url("$BASE$path")
+            .url("$loginBase$path")
             .post(body)
             .header("Referer", "https://music.163.com/")
-            .header("User-Agent", UA)
+            .header("User-Agent", LOGIN_UA)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .build()
-        return AppHttp.shared.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            val json = parseJson(text)
-            json to response.headers("Set-Cookie")
+        return client.newCall(request).execute().use { response ->
+            parseJson(response.body?.string().orEmpty()) to response.headers("Set-Cookie")
         }
     }
 
-    private fun get(path: String, params: Map<String, String>, cookie: String): JsonObject {
-        val query = params.entries.joinToString("&") { (key, value) ->
-            "$key=" + URLEncoder.encode(value, "UTF-8")
-        }
-        val url = if (query.isEmpty()) "$BASE$path" else "$BASE$path?$query"
-        val builder = Request.Builder()
-            .url(url)
+    private fun get(path: String, cookie: String): JsonObject {
+        val request = Request.Builder()
+            .url("$accountBase$path")
             .get()
             .header("Referer", "https://music.163.com/")
-            .header("User-Agent", UA)
+            .header("User-Agent", LOGIN_UA)
             .header("Accept", "application/json")
-        if (cookie.isNotBlank()) builder.header("Cookie", cookie)
-        return AppHttp.shared.newCall(builder.build()).execute().use { response ->
+            .header("Cookie", cookie)
+            .build()
+        return client.newCall(request).execute().use { response ->
             parseJson(response.body?.string().orEmpty())
         }
     }
@@ -133,13 +114,11 @@ class NeteaseLoginClient(
             ?: throw IOException("网易云返回了无法解析的数据")
     }
 
-    private fun String.toRequestBody() =
-        okhttp3.RequestBody.create(FORM_MEDIA_TYPE, this)
+    private fun String.toRequestBody() = okhttp3.RequestBody.create(FORM_MEDIA_TYPE, this)
 
-    private companion object {
+    internal companion object {
         val FORM_MEDIA_TYPE = "application/x-www-form-urlencoded".toMediaType()
-
-        const val BASE = "https://music.163.com"
-        const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+        const val QR_PROTOCOL_TYPE = "3"
+        const val LOGIN_UA = "NeteaseMusicDesktop/2.3.17.1034"
     }
 }

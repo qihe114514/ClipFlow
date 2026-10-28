@@ -419,10 +419,11 @@ fun GlassIconButton(
         surfaceColor = surfaceColor,
         contentPadding = PaddingValues(0.dp),
     ) {
-        Icon(
+        com.qihe.clipflow.ui.icons.AnimatedIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = glyphTint,
+            active = enabled,
             modifier = Modifier.size(20.dp),
         )
     }

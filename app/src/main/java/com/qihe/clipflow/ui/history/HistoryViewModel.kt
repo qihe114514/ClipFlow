@@ -36,18 +36,21 @@ data class HistoryUiState(
 )
 
 @kotlin.OptIn(kotlinx.coroutines.FlowPreview::class)
-class HistoryViewModel(application: Application) : AndroidViewModel(application) {
+class HistoryViewModel(
+    application: Application,
+    initialTab: HistoryTab = HistoryTab.VIDEO,
+) : AndroidViewModel(application) {
 
     private val app = application
     private val historyRepository = HistoryRepository(
         AppDatabase.getInstance(application).historyDao()
     )
 
-    private val _uiState = MutableStateFlow(HistoryUiState())
+    private val _uiState = MutableStateFlow(HistoryUiState(tab = initialTab))
     val uiState: StateFlow<HistoryUiState> = _uiState
 
     private val _searchQuery = MutableStateFlow("")
-    private val _tab = MutableStateFlow(HistoryTab.VIDEO)
+    private val _tab = MutableStateFlow(initialTab)
 
     init {
         viewModelScope.launch {
@@ -58,7 +61,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                     source.map { items ->
                         // 音乐记录用 platform = "music" 标记，与视频平台互斥。
                         items.filter { item ->
-                            val isMusic = item.platform == MUSIC_PLATFORM
+                            val isMusic = item.platform == MUSIC_PLATFORM || item.platform == "netease"
                             if (tab == HistoryTab.MUSIC) isMusic else !isMusic
                         }
                     }

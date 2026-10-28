@@ -37,6 +37,13 @@ class PrimaryNavigationTest {
     }
 
     @Test
+    fun historyEntryUsesTheOriginatingPrimaryCategory() {
+        assertEquals("history?tab=music", Screen.historyRouteFor(Screen.Music.route))
+        assertEquals("history?tab=video", Screen.historyRouteFor(Screen.Video.route))
+        assertEquals("history?tab=video", Screen.historyRouteFor(Screen.Home.route))
+        assertEquals("history?tab={tab}", Screen.History.destinationRoute)
+    }
+    @Test
     fun historyDestinationKeepsTheSourceUrlForReparsing() {
         // Android 的 Uri.encode 在本地 JVM 单测里不可用（会抛 Stub!），
         // 因此这里只校验路由构造函数的拼装规则，不实际调用它。
