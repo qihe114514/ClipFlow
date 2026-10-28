@@ -341,9 +341,11 @@ fun ClipFlowNavHost() {
                             if (to in primaryRoutes) {
                                 EnterTransition.None
                             } else {
-                                fadeIn(tween(300, easing = SecondaryPageEasing)) +
-                                    slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { it / 3 } +
-                                    scaleIn(tween(300, easing = SecondaryPageEasing), initialScale = 0.965f)
+                                // 必须从屏幕外整幅滑入：若只滑 1/3 或配合淡入，
+                                // 起点时页面尚未覆盖左侧区域，底下的主页面连同底栏
+                                // 会一起露出来，看起来像「底栏闪一下」。
+                                slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { it } +
+                                    fadeIn(tween(160, easing = SecondaryPageEasing))
                         }
                     },
                     exitTransition = {
@@ -371,9 +373,11 @@ fun ClipFlowNavHost() {
                         if (from in primaryRoutes) {
                             ExitTransition.None
                         } else {
-                            fadeOut(tween(220, easing = SecondaryPageEasing)) +
-                                slideOutHorizontally(tween(220, easing = SecondaryPageEasing)) { it / 3 } +
-                                scaleOut(tween(220, easing = SecondaryPageEasing), targetScale = 1.015f)
+                            // 返回时**不淡出**、只整幅右移：二级页要一路遮住下面，
+                            // 直到完全移出屏幕为止。否则中途变半透明，被揭开的
+                            // 主界面会隔着它显得脏，预览手势的观感也会打折。
+                            slideOutHorizontally(tween(300, easing = SecondaryPageEasing)) { it } +
+                                scaleOut(tween(300, easing = SecondaryPageEasing), targetScale = 0.985f)
                         }
                     }
                     ) {

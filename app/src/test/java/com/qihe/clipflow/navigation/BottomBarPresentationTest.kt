@@ -1,6 +1,5 @@
 package com.qihe.clipflow.navigation
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,10 +10,14 @@ import org.junit.Test
  * 「预测性返回预览期底栏消失」这个问题在历史上反复回归了多次，
  * 每次都是因为有人给底栏加了「按路由的视觉门控」。这里把约束钉死：
  * 底栏的**组合**必须与路由无关，只有**交互**才按路由关闭。
+ *
+ * 注意：本文件只覆盖纯函数。调用点的结构约束在
+ * [BottomBarSourceGuardTest] 里（那才是历史上真正出问题的位置）。
  */
 class BottomBarPresentationTest {
 
-    private val primaryRoutes = listOf(Screen.Home.route, Screen.Video.route, Screen.Music.route)
+    /** 从唯一来源派生，避免新增主 tab 时这里的断言悄悄失效。 */
+    private val primaryRoutes = bottomNavItems.map { it.route }
 
     @Test
     fun bottomBarComposesOnEveryRoute() {
