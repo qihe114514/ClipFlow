@@ -278,26 +278,27 @@ fun ClipFlowNavHost() {
                         sourceUrl = currentSourceUrl,
                         musicSource = currentMusicSource,
                         sourceToken = currentSourceToken,
-                        visible = true,
                         interactive = currentRoute in primaryRoutes,
                     )
 
                     // ========== 悬浮底栏 ==========
                     // 必须放在 NavHost **之前**（即 z 序更低）：
                     //  1. 主页面在 NavHost 里是透明占位，底栏照样可见；
-                    //  2. 二级页是不透明整页内容，会自然盖住底栏；
+                    //  2. 二级页是基本不透明的整页内容，静止态能完全盖住底栏；
                     //  3. 预测性返回手势揭开主页面时，底栏跟着内容一起被揭开。
                     //
-                    // 所以这里**不按路由隐藏**，也不加 alpha 动画：
+                    // 所以这里**不按路由隐藏**，也不加 alpha/动画门控：
                     // 预览期 NavController 只 prepareForTransition、不真正出栈，
                     // currentRoute 仍是二级页（AOSP 源码里明确注释了 previous entry
                     // 不会出现在 visibleEntries）。任何按路由做的视觉门控——隐藏、
                     // 淡出、透明度——都会在预览期把底栏一起抹掉，让被揭开的主界面
                     // 缺一块。只有「始终组合、交给页面遮挡」这个结构解在预览期才成立。
                     //
-                    // 代价是二级页进场动画的头 ~120ms（页面只占右侧 2/3 且尚在淡入）
-                    // 能看到底栏。这是可接受的：底栏本就属于主页面，随主页面一起被盖住。
-                    if (!showFullPlayer) {
+                    // 已知取舍：二级页进场动画（300ms 淡入 + 右移 1/3）期间，页面
+                    // 尚未完全覆盖屏幕，底栏会随主页面一起透出，直到动画结束。这与
+                    // iOS 的 push 过渡一致——下层界面在推入过程中本来就可见，底栏
+                    // 又属于主页面；相比之下「预览期缺底栏」才是真正的缺陷。
+                    if (BottomBarPresentation.shouldCompose(showFullPlayer)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -322,7 +323,10 @@ fun ClipFlowNavHost() {
                                 modifier = Modifier.align(Alignment.BottomCenter),
                                 // 二级页里底栏只是被盖住，触摸与无障碍语义必须显式关掉，
                                 // 否则页面空白处的点击会穿透到看不见的 tab 上。
-                                interactive = currentRoute in primaryRoutes,
+                                interactive = BottomBarPresentation.isInteractive(
+                                    currentRoute,
+                                    primaryRoutes,
+                                ),
                             )
                         }
                     }

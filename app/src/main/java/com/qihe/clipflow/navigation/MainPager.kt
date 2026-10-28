@@ -25,15 +25,14 @@ fun MainPager(
     sourceUrl: String?,
     musicSource: String? = null,
     sourceToken: String = "",
-    visible: Boolean,
-    interactive: Boolean = visible,
+    interactive: Boolean = true,
 ) {
     val density = LocalDensity.current
     HorizontalPager(
         state = pagerState,
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = if (visible) 1f else 0f },
+        // 不要在这里加「按状态把整页 alpha 抹掉」的逻辑：
+        // 主页面必须始终绘制，预测性返回手势揭开它时才不会是空白。
+        modifier = Modifier.fillMaxSize(),
         userScrollEnabled = interactive,
         beyondViewportPageCount = 1,
         key = { page -> pages[page].route },
