@@ -32,13 +32,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
-import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -166,11 +164,13 @@ fun LiquidSlider(
                     .clip(Capsule())
                     .background(accentColor)
                     .height(6.dp)
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val width = (constraints.maxWidth * dampedDragAnimation.progress)
-                            .fastRoundToInt()
-                        layout(width, placeable.height) { placeable.place(0, 0) }
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = dampedDragAnimation.progress
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                            if (isLtr) 0f else 1f,
+                            0.5f,
+                        )
                     }
             )
         }

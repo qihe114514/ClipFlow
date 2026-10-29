@@ -11,8 +11,10 @@ class AmllHostContractTest {
     @Test
     fun normalPositionSyncDoesNotForceSeek() {
         val body = host.substringAfter("setPosition(value)").substringBefore("setPlaying(value)")
-        assertFalse(body.contains("setCurrentTime(position, true)"))
-        assertTrue(body.contains("player.setCurrentTime(position, jumped)"))
+        assertTrue(body.contains("if (jumped && rendered) player.setCurrentTime(position, true)"))
+        assertFalse(body.contains("player.setCurrentTime(position, jumped)"))
+        assertTrue(body.contains("if (jumped && rendered) player.setCurrentTime(position, true)"))
+        assertTrue(body.contains("if (jumped) position = next"))
     }
 
     @Test

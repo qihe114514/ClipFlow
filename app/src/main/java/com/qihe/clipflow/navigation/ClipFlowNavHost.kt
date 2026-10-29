@@ -1,6 +1,8 @@
 package com.qihe.clipflow.navigation
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -63,6 +65,7 @@ import com.qihe.clipflow.ui.music.player.expansionBounds
 import com.qihe.clipflow.ui.music.player.shouldExpandPlayer
 import com.qihe.clipflow.ui.music.player.unscaledPlayerBounds
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -199,7 +202,9 @@ fun ClipFlowNavHost() {
 
     // ========== 全屏播放器（覆盖在导航之上，底栏与顶栏随之隐藏） ==========
     val musicPlayer = remember { MusicPlayerHolder.get(context) }
-    val playerState by musicPlayer.state.collectAsState()
+    val hasTrack by remember(musicPlayer) {
+        musicPlayer.state.map { it.hasTrack }.distinctUntilChanged()
+    }.collectAsState(initial = false)
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
     var playerTransitionActive by rememberSaveable { mutableStateOf(false) }
     var playerGestureDirection by remember { mutableIntStateOf(0) }
@@ -224,13 +229,20 @@ fun ClipFlowNavHost() {
     var fullCoverBounds by remember { mutableStateOf<Rect?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
-    fun settlePlayer(expanded: Boolean) {
+    fun settlePlayer(expanded: Boolean, velocityY: Float = 0f) {
         if (expanded) playerTransitionActive = true
         else lyricsVisible = false
         playerGestureDirection = 0
         playerScope.launch {
             if (expanded) showFullPlayer = true
-            expansion.animateTo(if (expanded) 1f else 0f, tween(PLAYER_EXPAND_MILLIS, easing = SecondaryPageEasing))
+            expansion.animateTo(
+                targetValue = if (expanded) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                initialVelocity = if (viewportSize.height > 0) -velocityY / viewportSize.height else 0f,
+            )
             if (!expanded) {
                 showFullPlayer = false
                 playerTransitionActive = false
@@ -588,7 +600,7 @@ fun ClipFlowNavHost() {
             label = "miniPlayerBottomPadding",
         )
         AnimatedVisibility(
-            visible = playerState.hasTrack && !showFullPlayer,
+            visible = hasTrack && !showFullPlayer,
             enter = EnterTransition.None,
             // 退出时长要和展开动画（360ms）一致：否则封面放大到一半，
             // 整条迷你卡就被移除了，看起来像闪一下。
@@ -604,7 +616,7 @@ fun ClipFlowNavHost() {
             // 卡片就只剩一层半透明色、没有模糊与折射。
             CompositionLocalProvider(LocalLiquidBackdrop provides sceneBackdrop) {
                 MiniPlayerBar(
-                    state = playerState,
+                    player = musicPlayer,
                     onExpand = { settlePlayer(true) },
                     onTogglePlay = musicPlayer::togglePlayPause,
                     onCoverBounds = { miniCoverBounds = it },
@@ -620,7 +632,7 @@ fun ClipFlowNavHost() {
         BackHandler(enabled = showFullPlayer || playerTransitionActive) {
             if (lyricsVisible) lyricsVisible = false else settlePlayer(false)
         }
-        if ((showFullPlayer || playerTransitionActive) && playerState.hasTrack) {
+        if ((showFullPlayer || playerTransitionActive) && hasTrack) {
             val maskBounds = expansionBounds(
                 miniPlayerBounds ?: Rect.Zero,
                 Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat()),
@@ -658,7 +670,6 @@ fun ClipFlowNavHost() {
             }
             MusicPlayerScreen(
                 player = musicPlayer,
-                state = playerState,
                 onBack = { settlePlayer(false) },
                 onCoverBounds = {
                     fullCoverBounds = unscaledPlayerBounds(it, maskBounds.left, maskBounds.top, maskScaleX, maskScaleY)
@@ -669,7 +680,7 @@ fun ClipFlowNavHost() {
                 modifier = fullMask,
             )
         }
-        if (playerState.hasTrack) {
+        if (hasTrack) {
             val mini = miniPlayerBounds
             val miniCover = miniCoverBounds
             val cover = fullCoverBounds
@@ -692,6 +703,7 @@ fun ClipFlowNavHost() {
                     onDragEnd = { velocityY ->
                         settlePlayer(
                             shouldExpandPlayer(expandProgress, velocityY, showFullPlayer),
+                            velocityY,
                         )
                     },
                 )

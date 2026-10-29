@@ -15,6 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +40,7 @@ import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
-import com.qihe.clipflow.data.music.player.PlayerUiState
+import com.qihe.clipflow.data.music.player.MusicPlayer
 import com.qihe.clipflow.ui.component.LocalGlassStyle
 import com.qihe.clipflow.ui.component.LocalLiquidBackdrop
 import com.qihe.clipflow.ui.icons.AnimatedPlayPauseIcon
@@ -45,7 +48,7 @@ import com.qihe.clipflow.ui.theme.NeteaseAccent
 
 @Composable
 fun MiniPlayerBar(
-    state: PlayerUiState,
+    player: MusicPlayer,
     onExpand: () -> Unit,
     onTogglePlay: () -> Unit,
     modifier: Modifier = Modifier,
@@ -53,7 +56,11 @@ fun MiniPlayerBar(
     onPlayButtonBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     revealProgress: Float = 0f,
 ) {
+    val state by player.state.collectAsState()
     val track = state.current ?: return
+    val positionMs by player.playbackPosition.collectAsState()
+    val durationMs = state.durationMs
+    val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val backdrop = LocalLiquidBackdrop.current ?: rememberLayerBackdrop()
     val glassStyle = LocalGlassStyle.current
     val glass = glassStyle.card
@@ -129,7 +136,11 @@ fun MiniPlayerBar(
                 .graphicsLayer { alpha = 1f - revealProgress.coerceIn(0f, 1f) }
                 .align(Alignment.BottomStart)
                 .padding(start = 14.dp)
-                .fillMaxWidth(state.progress.coerceIn(0f, 1f))
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = progress
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                }
                 .height(2.dp)
                 .background(NeteaseAccent),
         )

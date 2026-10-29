@@ -33,12 +33,12 @@ data class PlayerUiState(
     val isLoading: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    val activeLineIndex: Int = -1,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffle: Boolean = false,
     val error: String? = null,
     val lyric: LyricDocument = LyricDocument.EMPTY,
     val lyricLoading: Boolean = false,
-    val activeLineIndex: Int = -1,
     /** 实际解析到的码率（kbps），无法估算时为 null。 */
     val streamBitrateKbps: Int? = null,
     /** 随机播放的历史，用于「上一首」回到真正播过的那首。 */
@@ -67,6 +67,12 @@ class MusicPlayer(private val context: Context) {
 
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+    private val _playbackPosition = MutableStateFlow(0L)
+    val playbackPosition: StateFlow<Long> = _playbackPosition.asStateFlow()
+
+    private fun publishPosition(positionMs: Long) {
+        _playbackPosition.value = positionMs.coerceAtLeast(0L)
+    }
 
     private var tickerJob: Job? = null
     private var lyricJob: Job? = null
@@ -95,6 +101,7 @@ class MusicPlayer(private val context: Context) {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     _state.update { it.copy(isPlaying = isPlaying) }
+                    publishPosition(player.currentPosition)
                     if (isPlaying) startTicker() else stopTicker()
                 }
 
@@ -145,6 +152,7 @@ class MusicPlayer(private val context: Context) {
     fun play(track: MusicTrack, queue: List<MusicTrack> = listOf(track)) {
         val resolvedQueue = queue.ifEmpty { listOf(track) }
         val startIndex = resolvedQueue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        publishPosition(0L)
         _state.update {
             it.copy(
                 queue = resolvedQueue,
@@ -166,6 +174,7 @@ class MusicPlayer(private val context: Context) {
     fun playQueue(tracks: List<MusicTrack>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
         val index = startIndex.coerceIn(0, tracks.lastIndex)
+        publishPosition(0L)
         _state.update {
             it.copy(
                 queue = tracks,
@@ -260,6 +269,7 @@ class MusicPlayer(private val context: Context) {
                 lyricJob = null
                 player.stop()
                 player.clearMediaItems()
+                publishPosition(0L)
                 _state.update {
                     it.copy(
                         isLoading = false,
@@ -293,12 +303,14 @@ class MusicPlayer(private val context: Context) {
         if (state.queue.isEmpty()) return
         if (player.currentPosition > 3_000L) {
             player.seekTo(0L)
+            publishPosition(0L)
             _state.update { it.copy(positionMs = 0) }
             return
         }
         val prevIndex = previousIndexFor(state)
         if (prevIndex == null) {
             player.seekTo(0L)
+            publishPosition(0L)
             _state.update { it.copy(positionMs = 0) }
             return
         }
@@ -314,6 +326,7 @@ class MusicPlayer(private val context: Context) {
         val duration = _state.value.durationMs
         val target = positionMs.coerceIn(0L, if (duration > 0) duration else positionMs)
         player.seekTo(target)
+        publishPosition(target)
         _state.update {
             it.copy(positionMs = target, activeLineIndex = it.lyric.findLineIndexAt(target))
         }
@@ -431,6 +444,7 @@ class MusicPlayer(private val context: Context) {
 
     private fun switchTo(index: Int) {
         val track = _state.value.queue.getOrNull(index) ?: return
+        publishPosition(0L)
         _state.update {
             it.copy(
                 currentIndex = index,
@@ -479,6 +493,7 @@ class MusicPlayer(private val context: Context) {
                     }
                 },
                 onFailure = { error ->
+                    publishPosition(0L)
                     _state.update {
                         it.copy(
                             isLoading = false,
@@ -528,6 +543,7 @@ class MusicPlayer(private val context: Context) {
         val state = _state.value
         when {
             state.repeatMode == RepeatMode.ONE -> {
+                publishPosition(0L)
                 player.seekTo(0L)
                 player.play()
             }
@@ -546,15 +562,8 @@ class MusicPlayer(private val context: Context) {
         if (tickerJob?.isActive == true) return
         tickerJob = scope.launch {
             while (true) {
-                val position = player.currentPosition.coerceAtLeast(0L)
-                _state.update { state ->
-                    state.copy(
-                        positionMs = position,
-                        durationMs = player.duration.takeIf { it > 0 } ?: state.durationMs,
-                        activeLineIndex = state.lyric.findLineIndexAt(position),
-                    )
-                }
-                delay(60)
+                publishPosition(player.currentPosition)
+                delay(100)
             }
         }
     }

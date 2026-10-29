@@ -88,12 +88,12 @@ fun LiquidButton(
                         val width = size.width
                         val height = size.height
                         val progress = interactiveHighlight.pressProgress
-                        val scale = lerp(1f, 1f + 4f.dp.toPx() / size.height, progress)
+                        val scale = lerp(1f, 0.978f, progress)
                         val maxOffset = size.minDimension
                         val offset = interactiveHighlight.offset
                         translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
                         translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
-                        val maxDragScale = 4f.dp.toPx() / size.height
+                        val maxDragScale = -2f.dp.toPx() / size.height
                         val offsetAngle = atan2(offset.y, offset.x)
                         scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension) * (width / height).fastCoerceAtMost(1f)
                         scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension) * (height / width).fastCoerceAtMost(1f)

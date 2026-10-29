@@ -13,6 +13,7 @@ fun MusicLyricView(
     lyric: LyricDocument,
     positionMs: Long,
     playerState: PlayerUiState? = null,
+    isPlaying: Boolean = playerState?.isPlaying ?: true,
     lyricsVisible: Boolean = true,
     coverUrl: String? = null,
     backgroundMode: PlayerBackgroundMode = PlayerBackgroundMode.COVER_BLUR,

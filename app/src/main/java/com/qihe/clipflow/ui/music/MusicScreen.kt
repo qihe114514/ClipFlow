@@ -56,7 +56,6 @@ import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import com.qihe.clipflow.data.music.MusicCollection
 import com.qihe.clipflow.data.music.MusicTrack
-import com.qihe.clipflow.data.music.player.PlayerUiState
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.components.GlassButton
@@ -66,6 +65,8 @@ import com.qihe.clipflow.ui.components.GlassTextField
 import com.qihe.clipflow.ui.components.rememberNotificationPermissionRequest
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * 音乐页。
@@ -87,7 +88,15 @@ fun MusicScreen(
     ),
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val playerState by viewModel.playerState.collectAsState()
+    val hasTrack by remember(viewModel) {
+        viewModel.playerState.map { it.hasTrack }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    val currentTrackId by remember(viewModel) {
+        viewModel.playerState.map { it.current?.id }.distinctUntilChanged()
+    }.collectAsState(initial = null)
+    val playerError by remember(viewModel) {
+        viewModel.playerState.map { it.error }.distinctUntilChanged()
+    }.collectAsState(initial = null)
     val requestNotificationPermission = rememberNotificationPermissionRequest()
     var showLogin by remember { mutableStateOf(false) }
 
@@ -96,8 +105,8 @@ fun MusicScreen(
     LaunchedEffect(uiState.batch.running) {
         if (uiState.batch.running) requestNotificationPermission()
     }
-    LaunchedEffect(playerState.hasTrack) {
-        if (playerState.hasTrack) requestNotificationPermission()
+    LaunchedEffect(hasTrack) {
+        if (hasTrack) requestNotificationPermission()
     }
 
     // 系统分享 / 历史记录带来的网易云链接：填进搜索框并直接解析。
@@ -157,11 +166,11 @@ fun MusicScreen(
             PlaylistHome(
                 uiState = uiState,
                 viewModel = viewModel,
-                playerError = playerState.error,
+                playerError = playerError,
                 onLoginClick = { showLogin = true },
             )
         } else {
-            CollectionTracks(uiState, viewModel, playerState)
+            CollectionTracks(uiState, viewModel, currentTrackId)
         }
 
         AnimatedVisibility(
@@ -536,7 +545,7 @@ private fun AddTile(onClick: () -> Unit) {
 private fun CollectionTracks(
     uiState: MusicUiState,
     viewModel: MusicViewModel,
-    playerState: PlayerUiState,
+    currentTrackId: Long?,
 ) {
     val collection = uiState.collection ?: return
     LazyColumn(
@@ -578,7 +587,7 @@ private fun CollectionTracks(
                     track = track,
                     selected = track.id in uiState.selectedIds,
                     downloaded = track.id in uiState.downloadedIds,
-                    isPlaying = playerState.current?.id == track.id,
+                    isPlaying = currentTrackId == track.id,
                     onClick = { viewModel.toggleSelect(track.id) },
                     onPlay = { viewModel.playTrack(track, uiState.results) },
                     onDownload = { viewModel.downloadTrack(track) },

@@ -37,7 +37,14 @@ internal fun isPublicHttpUrl(url: HttpUrl): Boolean {
     }.getOrDefault(false)
 }
 
+private val coverDataCache = java.util.Collections.synchronizedMap(
+    object : LinkedHashMap<String, String>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > 4
+    },
+)
+
 internal suspend fun loadPublicCoverDataUrl(url: String): String? = withContext(Dispatchers.IO) {
+    coverDataCache[url]?.let { return@withContext it }
     val httpUrl = url.toHttpUrlOrNull()?.takeIf(::isPublicHttpUrl) ?: return@withContext null
     runCatching {
         AppHttp.shared.newBuilder().followRedirects(false).followSslRedirects(false).build()
@@ -64,7 +71,9 @@ internal suspend fun loadPublicCoverDataUrl(url: String): String? = withContext(
             if (options.outWidth <= 0 || options.outHeight <= 0 ||
                 options.outWidth.toLong() * options.outHeight.toLong() > 16_000_000L
             ) return@use null
-            "data:$type;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+            ("data:$type;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)).also {
+                coverDataCache[url] = it
+            }
         }
     }.getOrNull()
 }

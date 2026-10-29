@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -150,206 +151,131 @@ fun SettingsScreen(
     }
 
     SecondaryPageSection(index = 0) {
-    Column(
+        Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // ========== 保存路径 ==========
-        SectionHeader(title = "保存路径")
+        SectionHeader(title = "外观与播放")
         GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(0)) {
-            Column {
-                PathRow(
-                    icon = ClipFlowIcons.Video,
-                    label = "视频",
-                    path = rememberDestinationLabel(uiState.videoSavePath, "Movies/ClipFlow（默认）"),
-                    onCustomize = { videoDirLauncher.launch(null) },
-                    onReset = { viewModel.resetVideoSavePath() }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
-                )
-                PathRow(
-                    icon = ClipFlowIcons.Image,
-                    label = "图片",
-                    path = rememberDestinationLabel(uiState.imageSavePath, "Pictures/ClipFlow（默认）"),
-                    onCustomize = { imageDirLauncher.launch(null) },
-                    onReset = { viewModel.resetImageSavePath() }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
-                )
-                PathRow(
-                    icon = ClipFlowIcons.Audio,
-                    label = "音乐",
-                    path = rememberDestinationLabel(uiState.audioSavePath, "Music/ClipFlow（默认）"),
-                    onCustomize = { audioDirLauncher.launch(null) },
-                    onReset = { viewModel.resetAudioSavePath() }
-                )
-            }
-        }
-        // ========== 个性化 ==========
-        SectionHeader(title = "个性化")
-        GlassCard(
-            modifier = Modifier.secondaryPageEntrance(1),
-            onClick = { navController.navigate(Screen.Personalization.route) },
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ClipFlowIcons.Palette, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("壁纸与玻璃效果", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                    Text("壁纸、模糊与折射", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(ClipFlowIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-            }
+            SettingsLinkRow(
+                icon = ClipFlowIcons.Palette,
+                title = "壁纸与玻璃效果",
+                subtitle = "壁纸、模糊、折射与显示风格",
+                onClick = { navController.navigate(Screen.Personalization.route) },
+            )
+            SettingsDivider()
+            SettingsLinkRow(
+                icon = ClipFlowIcons.FileText,
+                title = "播放器与歌词",
+                subtitle = "AMLL 外观、背景与播放体验",
+                onClick = { navController.navigate(Screen.LyricSettings.route) },
+            )
         }
 
-        SectionHeader(title = "音乐")
-        GlassCard(
-            modifier = Modifier.secondaryPageEntrance(2),
-            onClick = { navController.navigate(Screen.LyricSettings.route) },
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ClipFlowIcons.FileText, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("AMLL 歌词", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                    Text("播放器设置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(ClipFlowIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-            }
-        }
-
-        SectionHeader(title = "页面设置")
-        GlassCard(modifier = Modifier.secondaryPageEntrance(2)) {
+        SectionHeader(title = "导航")
+        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(1)) {
             Column {
-                Text("打开软件默认页面", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                Text("启动后显示", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("home" to "主页", "video" to "视频", "music" to "音乐").forEach { (key, label) ->
                         val selected = uiState.defaultPage == key
                         LiquidButton(
                             onClick = { viewModel.setDefaultPage(key) },
                             modifier = Modifier.weight(1f),
                             tint = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                            height = 36.dp,
+                            height = 40.dp,
                             contentPadding = PaddingValues(horizontal = 4.dp),
                         ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.Unspecified,
-                            )
+                            Text(label, style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.Unspecified)
                         }
                     }
                 }
+                Spacer(Modifier.height(20.dp))
+                SettingsDivider()
                 Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-                Spacer(Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("底栏按钮排序", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("底栏顺序", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "长按拖动",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    )
+                    Text("长按拖动", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Spacer(Modifier.height(10.dp))
-
-                BottomBarOrderEditor(
-                    order = uiState.bottomBarOrder,
-                    onOrderChange = viewModel::setBottomBarOrder,
-                )
+                Spacer(Modifier.height(12.dp))
+                BottomBarOrderEditor(uiState.bottomBarOrder, viewModel::setBottomBarOrder)
             }
         }
 
-        // ========== 存储 ==========
-        SectionHeader(title = "存储")
+        SectionHeader(title = "下载与存储")
+        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(2)) {
+            Column {
+                PathRow(ClipFlowIcons.Video, "视频保存位置",
+                    rememberDestinationLabel(uiState.videoSavePath, "Movies/ClipFlow（默认）"),
+                    { videoDirLauncher.launch(null) }, viewModel::resetVideoSavePath)
+                SettingsDivider()
+                PathRow(ClipFlowIcons.Image, "图片保存位置",
+                    rememberDestinationLabel(uiState.imageSavePath, "Pictures/ClipFlow（默认）"),
+                    { imageDirLauncher.launch(null) }, viewModel::resetImageSavePath)
+                SettingsDivider()
+                PathRow(ClipFlowIcons.Audio, "音乐保存位置",
+                    rememberDestinationLabel(uiState.audioSavePath, "Music/ClipFlow（默认）"),
+                    { audioDirLauncher.launch(null) }, viewModel::resetAudioSavePath)
+                SettingsDivider()
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIcon(ClipFlowIcons.Delete)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("下载缓存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Text(if (clearingCache) "正在清理…" else CacheCleaner.formatSize(cacheSize),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LiquidButton(
+                        onClick = {
+                            clearingCache = true
+                            scope.launch {
+                                val freed = withContext(Dispatchers.IO) { CacheCleaner.clear(context) }
+                                cacheSize = withContext(Dispatchers.IO) { CacheCleaner.sizeBytes(context) }
+                                clearingCache = false
+                                Toast.makeText(context,
+                                    if (freed == null) "有下载任务进行中，暂不能清理" else "已清理 ${CacheCleaner.formatSize(freed)}",
+                                    Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = !clearingCache,
+                        height = 40.dp,
+                    ) { Text(if (clearingCache) "清理中" else "清理", style = MaterialTheme.typography.labelLarge) }
+                }
+            }
+        }
+
+        SectionHeader(title = "支持")
         GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(3)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    ClipFlowIcons.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("下载缓存", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                    Text(
-                        text = CacheCleaner.formatSize(cacheSize),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                LiquidButton(
-                    onClick = {
-                        clearingCache = true
-                        scope.launch {
-                            val freed = withContext(Dispatchers.IO) { CacheCleaner.clear(context) }
-                            cacheSize = withContext(Dispatchers.IO) { CacheCleaner.sizeBytes(context) }
-                            clearingCache = false
-                            Toast.makeText(
-                                context,
-                                if (freed == null) "有下载任务进行中，暂不能清理" else "已清理 ${CacheCleaner.formatSize(freed)}",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    },
-                    enabled = !clearingCache,
-                ) {
-                    Text("清理")
-                }
-            }
+            SettingsLinkRow(
+                icon = ClipFlowIcons.Info,
+                title = "关于 ClipFlow",
+                subtitle = "版本、开源许可与使用须知",
+                value = "v${BuildConfig.VERSION_NAME}",
+                onClick = { navController.navigate(Screen.About.route) },
+            )
+            SettingsDivider()
+            SettingsLinkRow(
+                icon = ClipFlowIcons.Restore,
+                title = "重新显示新手教程",
+                subtitle = "下次解析成功后再次显示操作引导",
+                onClick = {
+                    viewModel.resetTutorial()
+                    Toast.makeText(context, "已重置新手教程", Toast.LENGTH_SHORT).show()
+                },
+            )
         }
-
-
-        // ========== 关于 ==========
-        SectionHeader(title = "更多")
-        GlassCard(
-            modifier = Modifier.secondaryPageEntrance(3),
-            onClick = { navController.navigate(Screen.About.route) },
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ClipFlowIcons.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(14.dp))
-                Text("关于 ClipFlow", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                Text("v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                Icon(ClipFlowIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-            }
-        }
-        TextButton(
-            onClick = {
-                viewModel.resetTutorial()
-                Toast.makeText(context, "已重置，下次解析成功后会再次显示引导", Toast.LENGTH_SHORT).show()
-            },
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .secondaryPageEntrance(4),
-        ) {
-            Text("重置新手教程", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-        }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
     }
     }
 }
-
-
 @Composable
 fun SectionHeader(title: String) {
     ClipFlowSectionHeader(
@@ -611,6 +537,56 @@ private fun BottomBarOrderTile(
             )
         }
     }
+}
+
+@Composable
+private fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Surface(
+        shape = RoundedRectangle(12.dp, RoundedCornerStyle.Continuous),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsLinkRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    value: String = "",
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIcon(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (value.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(ClipFlowIcons.ChevronRight, null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 4.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+    )
 }
 
 @Composable

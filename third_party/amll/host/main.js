@@ -54,6 +54,7 @@ try {
   let albumGeneration = 0;
   let frameId = 0;
   let lastTime = performance.now();
+  let lastTouchFilterSignature = "";
   let recenterTimer = 0;
 
   function stopFrameLoop() {
@@ -87,6 +88,10 @@ try {
   let touchMode = false;
   function preserveTouchBlur() {
     if (!touchMode) return;
+    const active = lyricElement.querySelector(".l.active, .i.active");
+    const signature = active ? `${active.className}:${active.style.filter}` : "";
+    if (signature === lastTouchFilterSignature) return;
+    lastTouchFilterSignature = signature;
     lyricElement.querySelectorAll(".i,.l").forEach((line) => {
       line.style.setProperty("--clipflow-lyric-filter", line.style.getPropertyValue("filter") || "none");
     });
@@ -125,9 +130,6 @@ try {
       if (current !== albumGeneration) return;
       const renderer = background.getRenderer();
       renderer.isNoCover = false;
-      renderer.lastImageData = undefined;
-      await background.setAlbum(album);
-      if (current !== albumGeneration) return;
       if (renderer.isNoCover || !renderer.lastImageData) throw new Error("AMLL 背景封面解码失败");
       background.setHasLyric(lines.length > 0);
       updateBackgroundVisibility();
@@ -169,15 +171,19 @@ try {
       }
       if (background) background.setHasLyric(visible && lines.length > 0);
     },
-    setPosition(value) {
+    setPosition(value, allowDriftCorrection = false) {
       const next = Math.max(0, Number(value) || 0);
-      const jumped = Math.abs(next - position) > 1000;
-      position = next;
-      if (rendered) player.setCurrentTime(position, jumped);
+      const drift = Math.abs(next - position);
+      const jumped = drift > 1000 || (allowDriftCorrection && drift > 150);
+      // Normal ticks follow the local clock; only a real seek should replace
+      // the renderer's timeline in the middle of a frame.
+      if (jumped) position = next;
+      if (jumped && rendered) player.setCurrentTime(position, true);
       lastTime = performance.now();
     },
     setPlaying(value) {
       playing = Boolean(value);
+      if (!playing) player.setCurrentTime(position, true);
       if (playing) player.resume();
       else player.pause();
       updateBackgroundVisibility();

@@ -1,10 +1,16 @@
 package com.qihe.clipflow.ui.icons
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,8 +24,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import kotlin.math.PI
-import kotlin.math.sin
 
 @Composable
 fun AnimatedIcon(
@@ -29,19 +33,32 @@ fun AnimatedIcon(
     tint: Color = Color.Unspecified,
     active: Boolean = false,
 ) {
-    val progress = remember { Animatable(if (active) 1f else 0f) }
-    LaunchedEffect(active) { progress.animateTo(if (active) 1f else 0f, tween(240)) }
-    Icon(
-        imageVector = imageVector,
-        contentDescription = contentDescription,
-        tint = tint,
-        modifier = modifier.graphicsLayer {
-            val pulse = sin(progress.value * PI.toFloat())
-            scaleX = 1f + pulse * 0.08f
-            scaleY = scaleX
-            rotationZ = pulse * 6f
-        },
+    val scale by animateFloatAsState(
+        targetValue = if (active) 1.04f else 1f,
+        animationSpec = tween(180, easing = com.qihe.clipflow.ui.theme.ClipFlowMotion.EmphasizedEasing),
+        label = "iconSwitchScale",
     )
+    val blur = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        blur.snapTo(0.5f)
+        blur.animateTo(0f, tween(160))
+    }
+    Crossfade(
+        targetState = imageVector,
+        animationSpec = tween(180, easing = com.qihe.clipflow.ui.theme.ClipFlowMotion.EmphasizedEasing),
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }.blur(blur.value.dp),
+        label = "iconCrossfade",
+    ) { icon ->
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 /** Lucide-style outlined play triangle morphing into two equal pause strokes. */

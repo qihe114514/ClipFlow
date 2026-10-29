@@ -50,6 +50,8 @@ import com.qihe.clipflow.ui.icons.AnimatedPlayPauseIcon
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.music.lyric.MusicLyricView
 import com.qihe.clipflow.ui.theme.NeteaseAccent
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private fun formatDuration(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
@@ -59,7 +61,6 @@ private fun formatDuration(ms: Long): String {
 @Composable
 fun MusicPlayerScreen(
     player: MusicPlayer,
-    state: PlayerUiState,
     onBack: () -> Unit,
     onCoverBounds: (Rect) -> Unit = {},
     expansionProgress: () -> Float = { 1f },
@@ -68,12 +69,15 @@ fun MusicPlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     var showQueue by remember { mutableStateOf(false) }
+    val state by player.state.collectAsState()
     val context = LocalContext.current
     val preferences = remember { AppPreferences(context) }
     val backgroundMode by preferences.playerBackground.collectAsState(initial = PlayerBackgroundMode.COVER_BLUR)
     var effectiveBackground by remember { mutableStateOf(backgroundMode) }
     LaunchedEffect(backgroundMode, state.current?.coverUrl) { effectiveBackground = backgroundMode }
     val track = state.current
+    val positionMs by player.playbackPosition.collectAsState()
+    val durationMs = state.durationMs
     val expansion = expansionProgress()
     val fullContentAlpha = ((expansion - 0.55f) / 0.4f).coerceIn(0f, 1f)
     Box(modifier.fillMaxSize().background(Color.Black)) {
@@ -92,8 +96,9 @@ fun MusicPlayerScreen(
         )
         MusicLyricView(
             lyric = state.lyric,
-            positionMs = state.positionMs,
+            positionMs = positionMs,
             playerState = state,
+            isPlaying = state.isPlaying,
             lyricsVisible = lyricsVisible,
             coverUrl = track?.coverUrl,
             backgroundMode = effectiveBackground,
@@ -136,8 +141,8 @@ fun MusicPlayerScreen(
             }
             Spacer(Modifier.height(20.dp))
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                val coverBlur by animateDpAsState(if (lyricsVisible) 20.dp else 0.dp, tween(260), label = "coverExitBlur")
-                val coverAlpha by animateFloatAsState(if (lyricsVisible) 0f else 1f, tween(260), label = "coverExitAlpha")
+                val coverAlpha by animateFloatAsState(if (lyricsVisible) 0f else 1f, tween(220), label = "coverExitAlpha")
+                val coverScale by animateFloatAsState(if (lyricsVisible) 0.96f else 1f, tween(240), label = "coverExitScale")
                 AsyncImage(
                     model = track?.coverUrl,
                     contentDescription = "专辑封面",
@@ -145,9 +150,13 @@ fun MusicPlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
                         .aspectRatio(1f)
-                        .graphicsLayer { alpha = coverAlpha * ((expansion - 0.92f) / 0.08f).coerceIn(0f, 1f) }
+                        .graphicsLayer {
+                            alpha = coverAlpha * ((expansion - 0.92f) / 0.08f).coerceIn(0f, 1f)
+                            scaleX = coverScale
+                            scaleY = coverScale
+                        }
                         .onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }
-                        .blur(coverBlur)
+                        .blur(if (lyricsVisible) 4.dp else 0.dp)
                         .clip(RoundedRectangle(20.dp, RoundedCornerStyle.Continuous))
                         .clickable { onLyricsVisibilityChange(true) },
                 )
@@ -168,7 +177,7 @@ fun MusicPlayerScreen(
                 )
             }
             Spacer(Modifier.height(14.dp))
-            PlayerProgress(state.positionMs, state.durationMs, player::seekToFraction)
+            PlayerProgress(positionMs, durationMs, player::seekToFraction)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 PlayerIconButton(ClipFlowIcons.Shuffle, "随机播放", state.shuffle, player::toggleShuffle)
@@ -205,8 +214,8 @@ fun MusicPlayerScreen(
         }
         AnimatedVisibility(
             visible = showQueue,
-            enter = slideInVertically(tween(280)) { it },
-            exit = slideOutVertically(tween(240)) { it },
+            enter = slideInVertically(tween(280, easing = com.qihe.clipflow.ui.theme.ClipFlowMotion.ExitEasing)) { it },
+            exit = slideOutVertically(tween(220, easing = com.qihe.clipflow.ui.theme.ClipFlowMotion.ExitEasing)) { it / 5 } + fadeOut(tween(160)),
         ) {
             QueueSheet(state, player::playAt, player::removeAt, player::clearUpcoming) { showQueue = false }
         }
@@ -267,7 +276,7 @@ private fun PlayerProgress(positionMs: Long, durationMs: Long, onSeekFraction: (
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val progress = if (dragging) dragValue else if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val animated by animateFloatAsState(progress, tween(120), label = "playerProgress")
+    val animated by animateFloatAsState(progress, tween(100), label = "playerProgress")
     Column {
         Slider(animated, onValueChange = { dragging = true; dragValue = it }, onValueChangeFinished = {
             onSeekFraction(dragValue); dragging = false

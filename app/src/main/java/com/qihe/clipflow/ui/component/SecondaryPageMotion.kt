@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 
 val SecondaryPageEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val EntranceDurationMillis = 300
-private const val EntranceStaggerMillis = 70
+private const val EntranceStaggerMillis = 40
 
 @Composable
 fun SecondaryPageSection(
@@ -49,5 +49,6 @@ fun Modifier.secondaryPageEntrance(index: Int, key: Any? = Unit): Modifier = com
     }
     graphicsLayer {
         translationX = (1f - progress.value) * offset
+        alpha = progress.value
     }
 }

@@ -81,6 +81,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.qihe.clipflow.data.api.model.ContentItem
@@ -466,7 +467,7 @@ private fun VideoPreviewPage(
         val shouldRotateLandscapeVideo = isLandscapeVideo && maxHeight > maxWidth
         PlayerSurface(
             player = player,
-            surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+            surfaceType = if (shouldRotateLandscapeVideo) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
             modifier = if (aspectRatio != null) {
                 if (shouldRotateLandscapeVideo) {
                     val unrotatedWidth = minOf(maxHeight, maxWidth * aspectRatio)

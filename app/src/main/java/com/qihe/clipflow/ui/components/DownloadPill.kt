@@ -54,7 +54,7 @@ fun DownloadPill(
             slideInVertically(tween(260)) { -it / 2 } +
             scaleIn(tween(260), initialScale = 0.88f),
         exit = fadeOut(tween(140)) +
-            slideOutVertically(tween(180)) { -it / 2 } +
+            slideOutVertically(tween(180, easing = com.qihe.clipflow.ui.theme.ClipFlowMotion.ExitEasing)) { -it / 5 } +
             scaleOut(tween(180), targetScale = 0.9f),
         modifier = modifier
     ) {

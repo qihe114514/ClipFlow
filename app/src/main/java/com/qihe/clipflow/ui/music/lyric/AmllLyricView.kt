@@ -49,6 +49,7 @@ fun AmllLyricView(
     lyric: LyricDocument,
     positionMs: Long,
     playerState: PlayerUiState? = null,
+    isPlaying: Boolean = playerState?.isPlaying ?: true,
     lyricsVisible: Boolean = true,
     coverUrl: String? = null,
     backgroundMode: PlayerBackgroundMode = PlayerBackgroundMode.COVER_BLUR,
@@ -63,7 +64,7 @@ fun AmllLyricView(
     val lines = remember(lyric) { lyric.toAmllJson() }
     val latestLines = rememberUpdatedState(lines)
     val latestPosition = rememberUpdatedState(positionMs)
-    val latestPlaying = rememberUpdatedState(playerState?.isPlaying ?: true)
+    val latestPlaying = rememberUpdatedState(isPlaying)
     val latestVisible = rememberUpdatedState(lyricsVisible)
     var backgroundAlbum by remember { mutableStateOf("") }
     val latestBackground = rememberUpdatedState(backgroundMode)
@@ -171,14 +172,28 @@ fun AmllLyricView(
     LaunchedEffect(webView, lines, loaded) {
         evaluate("window.clipFlowLyrics?.setLines(${JSONObject.quote(lines)})")
     }
-    LaunchedEffect(webView, positionMs, loaded) {
-        evaluate("window.clipFlowLyrics?.setPosition($positionMs)")
+    LaunchedEffect(webView, loaded, isPlaying, lyric, playerState?.current?.stableKey) {
+        if (!loaded) return@LaunchedEffect
+        var anchorPosition = latestPosition.value
+        var anchorTime = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val actual = latestPosition.value
+            val estimated = if (latestPlaying.value) anchorPosition + now - anchorTime else actual
+            if (!latestPlaying.value || kotlin.math.abs(actual - estimated) > 500L) {
+                anchorPosition = actual
+                anchorTime = now
+            }
+            val position = if (latestPlaying.value) anchorPosition + now - anchorTime else actual
+            evaluate("window.clipFlowLyrics?.setPosition($position, true)")
+            kotlinx.coroutines.delay(500)
+        }
     }
     LaunchedEffect(webView, lyricSettings, loaded) {
         evaluate("window.clipFlowLyrics?.setSettings(${lyricSettings.toAmllJson()})")
     }
-    LaunchedEffect(webView, playerState?.isPlaying, loaded) {
-        evaluate("window.clipFlowLyrics?.setPlaying(${playerState?.isPlaying ?: true})")
+    LaunchedEffect(webView, isPlaying, loaded) {
+        evaluate("window.clipFlowLyrics?.setPlaying($isPlaying)")
     }
     LaunchedEffect(webView, lyricsVisible, loaded) {
         evaluate("window.clipFlowLyrics?.setLyricsVisible($lyricsVisible)")

@@ -16,9 +16,10 @@ object ClipFlowMotion {
     const val PageMillis = 340
 
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val EmphasizedEasing = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+    val EmphasizedEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    val ExitEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
-    val standard = tween<Float>(StandardMillis, easing = StandardEasing)
+    val standard = tween<Float>(StandardMillis, easing = EmphasizedEasing)
     val fast = tween<Float>(FastMillis, easing = FastOutSlowInEasing)
     val page = tween<Float>(PageMillis, easing = EmphasizedEasing)
 

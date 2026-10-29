@@ -1,6 +1,5 @@
 package com.qihe.clipflow.ui.components
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -187,7 +186,6 @@ fun GlassCard(
             .background(readabilityScrim, shape)
             .clip(shape)
             .border(1.dp, borderBrush, shape)
-            .animateContentSize(animationSpec = ClipFlowMotion.settleSpring())
             .then(
                 if (onClick != null) {
                     Modifier
