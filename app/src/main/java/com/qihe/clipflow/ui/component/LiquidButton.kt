@@ -22,8 +22,6 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastCoerceAtMost
-import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -31,10 +29,6 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.shapes.Capsule
-import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.tanh
 
 val LocalLiquidBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -70,6 +64,7 @@ fun LiquidButton(
 
     Row(
         modifier
+            .then(if (interactive) interactiveHighlight.gestureModifier else Modifier)
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = shape,
@@ -88,15 +83,19 @@ fun LiquidButton(
                         val width = size.width
                         val height = size.height
                         val progress = interactiveHighlight.pressProgress
-                        val scale = lerp(1f, 0.978f, progress)
                         val maxOffset = size.minDimension
                         val offset = interactiveHighlight.offset
                         translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
                         translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
-                        val maxDragScale = -2f.dp.toPx() / size.height
-                        val offsetAngle = atan2(offset.y, offset.x)
-                        scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension) * (width / height).fastCoerceAtMost(1f)
-                        scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension) * (height / width).fastCoerceAtMost(1f)
+                        val deformation = liquidButtonDeformation(
+                            offset = offset,
+                            width = width,
+                            height = height,
+                            pressProgress = progress,
+                            maxStretchPx = 4f.dp.toPx(),
+                        )
+                        scaleX = deformation.scaleX
+                        scaleY = deformation.scaleY
                     }
                 } else null,
                 onDrawSurface = {
@@ -107,7 +106,7 @@ fun LiquidButton(
                     if (effectiveSurfaceColor.isSpecified) drawRect(effectiveSurfaceColor)
                 }
             )
-            .then(if (interactive) interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier) else Modifier)
+            .then(if (interactive) interactiveHighlight.modifier else Modifier)
             .clickable(
                 enabled = enabled,
                 interactionSource = null,

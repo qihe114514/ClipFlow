@@ -59,11 +59,13 @@ import com.qihe.clipflow.ui.component.wallpaperContrastScale
 import com.qihe.clipflow.ui.component.SecondaryPageEasing
 import com.qihe.clipflow.data.music.player.MusicPlayerHolder
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
+import com.qihe.clipflow.ui.music.player.PlayerRevealShape
+import com.qihe.clipflow.ui.music.player.SharedPlayerCover
+import com.qihe.clipflow.ui.music.player.playerCornerRadius
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
 import com.qihe.clipflow.ui.music.player.PlayerGestureTarget
 import com.qihe.clipflow.ui.music.player.expansionBounds
 import com.qihe.clipflow.ui.music.player.shouldExpandPlayer
-import com.qihe.clipflow.ui.music.player.unscaledPlayerBounds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
@@ -209,6 +211,9 @@ fun ClipFlowNavHost() {
     var playerTransitionActive by rememberSaveable { mutableStateOf(false) }
     var playerGestureDirection by remember { mutableIntStateOf(0) }
     var lyricsVisible by rememberSaveable { mutableStateOf(false) }
+    val currentCoverUrl by remember(musicPlayer) {
+        musicPlayer.state.map { it.current?.coverUrl }.distinctUntilChanged()
+    }.collectAsState(initial = null)
     val expansion = rememberSaveable(
         saver = androidx.compose.runtime.saveable.Saver(
             save = { it.value },
@@ -228,6 +233,10 @@ fun ClipFlowNavHost() {
     var miniPlayButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var fullCoverBounds by remember { mutableStateOf<Rect?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val sharedCoverVisible = (showFullPlayer || playerTransitionActive) &&
+        !lyricsVisible && expandProgress < 0.999f &&
+        miniCoverBounds?.let { it.width > 0f && it.height > 0f } == true &&
+        fullCoverBounds?.let { it.width > 0f && it.height > 0f } == true
 
     fun settlePlayer(expanded: Boolean, velocityY: Float = 0f) {
         if (expanded) playerTransitionActive = true
@@ -583,12 +592,39 @@ fun ClipFlowNavHost() {
             }
         }
 
-        // ========== 全局迷你播放条 ==========
-        // 放在导航层而不是音乐页里：切到视频/历史页时播放器仍在放，
-        // 用户需要随时能暂停或回到播放器。
-        //
-        // 抬高量必须用底栏的真实占用高度（含系统导航栏 inset）再加间隙，
-        // 否则手势导航与三键导航会有一边把卡片压在底栏上。
+        // ========== 全屏播放器 ==========
+        // 页面始终以完整尺寸排版；只有圆角窗口移动，子内容不做非等比缩放。
+        BackHandler(enabled = showFullPlayer || playerTransitionActive) {
+            if (lyricsVisible) lyricsVisible = false else settlePlayer(false)
+        }
+        if ((showFullPlayer || playerTransitionActive) && hasTrack) {
+            val fullMask = Modifier.graphicsLayer {
+                val mini = miniPlayerBounds
+                clip = mini != null && expandProgress < 0.999f
+                if (clip) {
+                    shape = PlayerRevealShape(
+                        bounds = expansionBounds(
+                            mini!!,
+                            Rect(0f, 0f, size.width, size.height),
+                            expandProgress,
+                        ),
+                        cornerRadius = playerCornerRadius(20.dp, expandProgress),
+                    )
+                }
+            }
+            MusicPlayerScreen(
+                player = musicPlayer,
+                onBack = { settlePlayer(false) },
+                onCoverBounds = { fullCoverBounds = it },
+                expansionProgress = { expandProgress },
+                lyricsVisible = lyricsVisible,
+                onLyricsVisibilityChange = { lyricsVisible = it },
+                sharedCoverVisible = sharedCoverVisible,
+                modifier = fullMask,
+            )
+        }
+
+        // 迷你条必须位于展开页之上，第一帧不能被新出现的背景覆盖。
         val bottomBarHeight = bottomBarOccupiedHeight()
         val miniPlayerBottomPadding by animateDpAsState(
             targetValue = if (miniBarNeedsBottomBarSpace) {
@@ -600,10 +636,8 @@ fun ClipFlowNavHost() {
             label = "miniPlayerBottomPadding",
         )
         AnimatedVisibility(
-            visible = hasTrack && !showFullPlayer,
+            visible = hasTrack && (!showFullPlayer || playerTransitionActive),
             enter = EnterTransition.None,
-            // 退出时长要和展开动画（360ms）一致：否则封面放大到一半，
-            // 整条迷你卡就被移除了，看起来像闪一下。
             exit = fadeOut(tween(PLAYER_EXPAND_MILLIS)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -611,9 +645,6 @@ fun ClipFlowNavHost() {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = miniPlayerBottomPadding),
         ) {
-            // 迷你条在 BackgroundWallpaperLayer 之外，必须显式提供场景 backdrop，
-            // 否则 LocalLiquidBackdrop 为空，drawBackdrop 采样不到任何内容，
-            // 卡片就只剩一层半透明色、没有模糊与折射。
             CompositionLocalProvider(LocalLiquidBackdrop provides sceneBackdrop) {
                 MiniPlayerBar(
                     player = musicPlayer,
@@ -622,62 +653,19 @@ fun ClipFlowNavHost() {
                     onCoverBounds = { miniCoverBounds = it },
                     onPlayButtonBounds = { miniPlayButtonBounds = it },
                     revealProgress = expandProgress,
+                    sharedCoverVisible = sharedCoverVisible,
                     modifier = Modifier.onGloballyPositioned { miniPlayerBounds = it.boundsInRoot() },
                 )
             }
         }
-
-        // ========== 全屏播放器（Apple Music 风格） ==========
-        // 系统返回键先收起播放器，而不是退出应用。
-        BackHandler(enabled = showFullPlayer || playerTransitionActive) {
-            if (lyricsVisible) lyricsVisible = false else settlePlayer(false)
-        }
-        if ((showFullPlayer || playerTransitionActive) && hasTrack) {
-            val maskBounds = expansionBounds(
-                miniPlayerBounds ?: Rect.Zero,
-                Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat()),
-                expandProgress,
-            )
-            val maskScaleX = if (viewportSize.width > 0) maskBounds.width / viewportSize.width else 1f
-            val maskScaleY = if (viewportSize.height > 0) maskBounds.height / viewportSize.height else 1f
-            val maskShape = RoundedRectangle(
-                (20f * (1f - expandProgress)).dp * viewportSize.width /
-                    (miniPlayerBounds?.width?.let { miniWidth ->
-                        miniWidth + (viewportSize.width - miniWidth) * expandProgress
-                    } ?: viewportSize.width.toFloat()),
-                RoundedCornerStyle.Continuous,
-            )
-            val fullMask = Modifier.graphicsLayer {
-                if (!showFullPlayer || expandProgress < 0.999f) {
-                    val mini = miniPlayerBounds
-                    clip = mini != null
-                    shape = maskShape
-                    if (mini != null && viewportSize.height > 0) {
-                        val bounds = expansionBounds(
-                            mini,
-                            Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat()),
-                            expandProgress,
-                        )
-                        translationX = bounds.left
-                        translationY = bounds.top
-                        scaleX = bounds.width / viewportSize.width
-                        scaleY = bounds.height / viewportSize.height
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                    }
-                } else {
-                    clip = false
-                }
-            }
-            MusicPlayerScreen(
-                player = musicPlayer,
-                onBack = { settlePlayer(false) },
-                onCoverBounds = {
-                    fullCoverBounds = unscaledPlayerBounds(it, maskBounds.left, maskBounds.top, maskScaleX, maskScaleY)
-                },
-                expansionProgress = { expandProgress },
-                lyricsVisible = lyricsVisible,
-                onLyricsVisibilityChange = { lyricsVisible = it },
-                modifier = fullMask,
+        val miniCover = miniCoverBounds
+        val fullCover = fullCoverBounds
+        if (sharedCoverVisible && miniCover != null && fullCover != null) {
+            SharedPlayerCover(
+                coverUrl = currentCoverUrl,
+                start = miniCover,
+                end = fullCover,
+                progress = expandProgress,
             )
         }
         if (hasTrack) {

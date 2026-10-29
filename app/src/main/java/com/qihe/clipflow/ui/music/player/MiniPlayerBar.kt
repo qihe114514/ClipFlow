@@ -55,6 +55,7 @@ fun MiniPlayerBar(
     onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onPlayButtonBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     revealProgress: Float = 0f,
+    sharedCoverVisible: Boolean = false,
 ) {
     val state by player.state.collectAsState()
     val track = state.current ?: return
@@ -99,7 +100,7 @@ fun MiniPlayerBar(
                     modifier = Modifier
                         .size(42.dp)
                         .onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }
-                        .graphicsLayer { alpha = 1f - revealProgress.coerceIn(0f, 1f) }
+                        .graphicsLayer { alpha = if (sharedCoverVisible) 0f else 1f }
                         .clip(RoundedRectangle(10.dp, RoundedCornerStyle.Continuous)),
                 )
                 Spacer(Modifier.width(10.dp))

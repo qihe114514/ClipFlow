@@ -2,6 +2,7 @@ package com.qihe.clipflow.ui.music.player
 
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 
 class PlayerExpansionGeometryTest {
@@ -19,11 +20,22 @@ class PlayerExpansionGeometryTest {
     }
 
     @Test
-    fun measuredFullCoverIsRestoredToUnscaledViewportCoordinates() {
-        val measured = Rect(300f, 600f, 700f, 1_000f)
-        assertEquals(
-            Rect(500f, 900f, 1_500f, 1_700f),
-            unscaledPlayerBounds(measured, 100f, 150f, 0.4f, 0.5f),
+    fun revealAlphaAndCornersFollowTheSameClampedProgress() {
+        assertEquals(0f, playerRevealAlpha(-1f))
+        assertEquals(0.5f, playerRevealAlpha(0.5f))
+        assertEquals(1f, playerRevealAlpha(2f))
+        assertEquals(20.dp, playerCornerRadius(20.dp, 0f))
+        assertEquals(10.dp, playerCornerRadius(20.dp, 0.5f))
+        assertEquals(0.dp, playerCornerRadius(20.dp, 1f))
+    }
+
+    @Test
+    fun coverMidpointMovesAndGrowsBetweenBothMeasuredCovers() {
+        val bounds = expansionBounds(
+            Rect(16f, 900f, 58f, 942f),
+            Rect(48f, 250f, 360f, 562f),
+            0.5f,
         )
+        assertEquals(Rect(32f, 575f, 209f, 752f), bounds)
     }
 }

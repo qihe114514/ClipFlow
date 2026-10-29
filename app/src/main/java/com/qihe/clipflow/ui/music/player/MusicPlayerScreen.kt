@@ -66,6 +66,7 @@ fun MusicPlayerScreen(
     expansionProgress: () -> Float = { 1f },
     lyricsVisible: Boolean = false,
     onLyricsVisibilityChange: (Boolean) -> Unit = {},
+    sharedCoverVisible: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var showQueue by remember { mutableStateOf(false) }
@@ -80,20 +81,27 @@ fun MusicPlayerScreen(
     val durationMs = state.durationMs
     val expansion = expansionProgress()
     val fullContentAlpha = ((expansion - 0.55f) / 0.4f).coerceIn(0f, 1f)
-    Box(modifier.fillMaxSize().background(Color.Black)) {
-        if (effectiveBackground == PlayerBackgroundMode.COVER_BLUR) {
-            AsyncImage(
-                model = track?.coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(48.dp),
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = playerRevealAlpha(expansion) }
+                .background(Color.Black),
+        ) {
+            if (effectiveBackground == PlayerBackgroundMode.COVER_BLUR) {
+                AsyncImage(
+                    model = track?.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().blur(48.dp),
+                )
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.68f), Color.Black.copy(alpha = 0.90f)))
+                )
             )
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.68f), Color.Black.copy(alpha = 0.90f)))
-            )
-        )
         MusicLyricView(
             lyric = state.lyric,
             positionMs = positionMs,
@@ -151,7 +159,7 @@ fun MusicPlayerScreen(
                         .fillMaxWidth(0.82f)
                         .aspectRatio(1f)
                         .graphicsLayer {
-                            alpha = coverAlpha * ((expansion - 0.92f) / 0.08f).coerceIn(0f, 1f)
+                            alpha = if (sharedCoverVisible) 0f else coverAlpha
                             scaleX = coverScale
                             scaleY = coverScale
                         }
