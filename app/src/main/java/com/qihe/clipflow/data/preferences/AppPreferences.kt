@@ -94,6 +94,7 @@ class AppPreferences(private val context: Context) {
         val KEY_LYRIC_SPRING = booleanPreferencesKey("lyric_spring")
         val KEY_LYRIC_SCALE = booleanPreferencesKey("lyric_scale")
         val KEY_LYRIC_WORD_FADE = floatPreferencesKey("lyric_word_fade")
+        val KEY_PLAYER_BACKGROUND = stringPreferencesKey("player_background")
 
         // 音乐页手动添加的歌单（JSON 数组）
         val KEY_MUSIC_PLAYLISTS = stringPreferencesKey("music_playlists")
@@ -179,13 +180,21 @@ class AppPreferences(private val context: Context) {
 
     val lyricSettings: Flow<LyricSettings> = context.dataStore.data.map { prefs ->
         LyricSettings(
-            blur = prefs[KEY_LYRIC_BLUR] ?: false,
-            fontSizeSp = prefs[KEY_LYRIC_FONT_SIZE] ?: 32,
+            blur = prefs[KEY_LYRIC_BLUR] ?: LyricSettings.DEFAULT.blur,
+            fontSizeSp = prefs[KEY_LYRIC_FONT_SIZE] ?: LyricSettings.DEFAULT.fontSizeSp,
             fontWeight = prefs[KEY_LYRIC_FONT_WEIGHT] ?: 700,
             spring = prefs[KEY_LYRIC_SPRING] ?: true,
             scale = prefs[KEY_LYRIC_SCALE] ?: true,
             wordFadeWidth = prefs[KEY_LYRIC_WORD_FADE] ?: 0.5f,
         ).sanitized()
+    }
+
+    val playerBackground: Flow<PlayerBackgroundMode> = context.dataStore.data.map { prefs ->
+        PlayerBackgroundMode.fromPersisted(prefs[KEY_PLAYER_BACKGROUND])
+    }
+
+    suspend fun setPlayerBackground(mode: PlayerBackgroundMode) {
+        context.dataStore.edit { prefs -> prefs[KEY_PLAYER_BACKGROUND] = mode.persistedValue }
     }
 
     suspend fun setLyricSettings(settings: LyricSettings) {

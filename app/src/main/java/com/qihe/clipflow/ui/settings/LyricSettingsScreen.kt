@@ -24,6 +24,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.preferences.LyricSettings
+import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
 import com.qihe.clipflow.ui.component.LiquidToggle
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.components.GlassCard
@@ -40,6 +41,16 @@ class LyricSettingsViewModel(application: Application) : AndroidViewModel(applic
         LyricSettings.DEFAULT,
     )
 
+    val background = preferences.playerBackground.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        PlayerBackgroundMode.COVER_BLUR,
+    )
+
+    fun updateBackground(mode: PlayerBackgroundMode) {
+        viewModelScope.launch { preferences.setPlayerBackground(mode) }
+    }
+
     fun update(settings: LyricSettings) {
         viewModelScope.launch { preferences.setLyricSettings(settings) }
     }
@@ -50,6 +61,7 @@ class LyricSettingsViewModel(application: Application) : AndroidViewModel(applic
 @Composable
 fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsState()
+    val background by viewModel.background.collectAsState()
     Column(
         Modifier
             .fillMaxSize()
@@ -57,6 +69,17 @@ fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
     ) {
+        SectionHeader("播放器背景")
+        GlassCard(Modifier.fillMaxWidth()) {
+            LyricToggle(
+                "AMLL 流体动画",
+                if (background == PlayerBackgroundMode.FLUID) "使用官方 AMLL 动态背景" else "当前使用封面模糊背景",
+                background == PlayerBackgroundMode.FLUID,
+            ) {
+                viewModel.updateBackground(if (it) PlayerBackgroundMode.FLUID else PlayerBackgroundMode.COVER_BLUR)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         SectionHeader("歌词外观")
         GlassCard(Modifier.fillMaxWidth()) {
             Text("AMLL 逐字歌词", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -95,7 +118,10 @@ fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        DialogSecondaryButton("恢复默认歌词设置", viewModel::reset, Modifier.fillMaxWidth())
+        DialogSecondaryButton("恢复默认播放器设置", {
+            viewModel.reset()
+            viewModel.updateBackground(PlayerBackgroundMode.COVER_BLUR)
+        }, Modifier.fillMaxWidth())
     }
 }
 

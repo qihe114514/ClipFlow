@@ -1,6 +1,7 @@
 package com.qihe.clipflow.ui.music.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,6 +25,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -39,6 +41,8 @@ import com.kyant.shapes.RoundedRectangle
 import com.qihe.clipflow.data.music.player.MusicPlayer
 import com.qihe.clipflow.data.music.player.PlayerUiState
 import com.qihe.clipflow.data.music.player.RepeatMode
+import com.qihe.clipflow.data.preferences.AppPreferences
+import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.icons.AnimatedIcon
@@ -59,25 +63,52 @@ fun MusicPlayerScreen(
     onBack: () -> Unit,
     onCoverBounds: (Rect) -> Unit = {},
     expansionProgress: () -> Float = { 1f },
+    lyricsVisible: Boolean = false,
+    onLyricsVisibilityChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val preferences = remember { AppPreferences(context) }
+    val backgroundMode by preferences.playerBackground.collectAsState(initial = PlayerBackgroundMode.COVER_BLUR)
+    var effectiveBackground by remember { mutableStateOf(backgroundMode) }
+    LaunchedEffect(backgroundMode, state.current?.coverUrl) { effectiveBackground = backgroundMode }
     val track = state.current
+    val expansion = expansionProgress()
+    val fullContentAlpha = ((expansion - 0.55f) / 0.4f).coerceIn(0f, 1f)
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        AsyncImage(
-            model = track?.coverUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().blur(48.dp),
-        )
+        if (effectiveBackground == PlayerBackgroundMode.COVER_BLUR) {
+            AsyncImage(
+                model = track?.coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(48.dp),
+            )
+        }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.68f), Color.Black.copy(alpha = 0.90f)))
             )
         )
+        MusicLyricView(
+            lyric = state.lyric,
+            positionMs = state.positionMs,
+            playerState = state,
+            lyricsVisible = lyricsVisible,
+            coverUrl = track?.coverUrl,
+            backgroundMode = effectiveBackground,
+            modifier = Modifier.fillMaxSize(),
+            onSeekToLine = player::seekTo,
+            onBackgroundError = { effectiveBackground = PlayerBackgroundMode.COVER_BLUR },
+        )
+        AnimatedVisibility(
+            visible = !lyricsVisible,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+        ) {
         Column(
             Modifier
+                .graphicsLayer { alpha = fullContentAlpha }
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -105,28 +136,21 @@ fun MusicPlayerScreen(
             }
             Spacer(Modifier.height(20.dp))
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                if (showLyrics) {
-                    MusicLyricView(
-                        lyric = state.lyric,
-                        positionMs = state.positionMs,
-                        playerState = state,
-                        contentPadding = PaddingValues(vertical = 80.dp),
-                        onSeekToLine = player::seekTo,
-                    )
-                } else {
-                    AsyncImage(
-                        model = track?.coverUrl,
-                        contentDescription = "专辑封面",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth(0.82f)
-                            .aspectRatio(1f)
-                            .graphicsLayer { alpha = if (expansionProgress() > 0.999f) 1f else 0f }
-                            .onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }
-                            .clip(RoundedRectangle(20.dp, RoundedCornerStyle.Continuous))
-                            .clickable { showLyrics = true },
-                    )
-                }
+                val coverBlur by animateDpAsState(if (lyricsVisible) 20.dp else 0.dp, tween(260), label = "coverExitBlur")
+                val coverAlpha by animateFloatAsState(if (lyricsVisible) 0f else 1f, tween(260), label = "coverExitAlpha")
+                AsyncImage(
+                    model = track?.coverUrl,
+                    contentDescription = "专辑封面",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth(0.82f)
+                        .aspectRatio(1f)
+                        .graphicsLayer { alpha = coverAlpha * ((expansion - 0.92f) / 0.08f).coerceIn(0f, 1f) }
+                        .onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }
+                        .blur(coverBlur)
+                        .clip(RoundedRectangle(20.dp, RoundedCornerStyle.Continuous))
+                        .clickable { onLyricsVisibilityChange(true) },
+                )
             }
             Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,9 +162,9 @@ fun MusicPlayerScreen(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 GlassIconButton(
-                    icon = if (showLyrics) ClipFlowIcons.Image else ClipFlowIcons.FileText,
-                    contentDescription = if (showLyrics) "显示封面" else "显示歌词",
-                    onClick = { showLyrics = !showLyrics },
+                    icon = if (lyricsVisible) ClipFlowIcons.Image else ClipFlowIcons.FileText,
+                    contentDescription = if (lyricsVisible) "显示封面" else "显示歌词",
+                    onClick = { onLyricsVisibilityChange(!lyricsVisible) },
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -168,6 +192,7 @@ fun MusicPlayerScreen(
                 Spacer(Modifier.height(8.dp))
             }
             Spacer(Modifier.height(10.dp))
+        }
         }
 
         BackHandler(enabled = showQueue) { showQueue = false }

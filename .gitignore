@@ -20,5 +20,7 @@ gradle-bin.zip
 _tmp/
 /.kotlin
 
+node_modules/
+
 # 本地安全扫描工具的临时状态
 /.mimosa/

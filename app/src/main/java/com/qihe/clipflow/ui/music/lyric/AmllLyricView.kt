@@ -1,17 +1,16 @@
 package com.qihe.clipflow.ui.music.lyric
 
 import android.annotation.SuppressLint
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
-import android.webkit.WebViewClient
-import android.webkit.WebView
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.ConsoleMessage
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
@@ -37,6 +37,7 @@ import com.qihe.clipflow.data.music.lyric.LyricDocument
 import com.qihe.clipflow.data.music.player.PlayerUiState
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.preferences.LyricSettings
+import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -48,22 +49,24 @@ fun AmllLyricView(
     lyric: LyricDocument,
     positionMs: Long,
     playerState: PlayerUiState? = null,
+    lyricsVisible: Boolean = true,
+    coverUrl: String? = null,
+    backgroundMode: PlayerBackgroundMode = PlayerBackgroundMode.COVER_BLUR,
     modifier: Modifier = Modifier,
     inactiveColor: Color = Color.White.copy(alpha = 0.55f),
     onSeekToLine: ((Long) -> Unit)? = null,
+    onBackgroundError: (() -> Unit)? = null,
 ) {
-    if (lyric.isEmpty) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("暂无歌词", style = MaterialTheme.typography.bodyMedium, color = inactiveColor)
-        }
-        return
-    }
     val context = LocalContext.current
     val seek = rememberUpdatedState(onSeekToLine)
+    val backgroundFailure = rememberUpdatedState(onBackgroundError)
     val lines = remember(lyric) { lyric.toAmllJson() }
     val latestLines = rememberUpdatedState(lines)
     val latestPosition = rememberUpdatedState(positionMs)
     val latestPlaying = rememberUpdatedState(playerState?.isPlaying ?: true)
+    val latestVisible = rememberUpdatedState(lyricsVisible)
+    var backgroundAlbum by remember { mutableStateOf("") }
+    val latestBackground = rememberUpdatedState(backgroundMode)
     val preferences = remember { AppPreferences(context) }
     val lyricSettings by preferences.lyricSettings.collectAsState(initial = LyricSettings.DEFAULT)
     val latestSettings = remember { mutableStateOf(lyricSettings) }
@@ -81,12 +84,21 @@ fun AmllLyricView(
             settings.mediaPlaybackRequiresUserGesture = true
         }
     }
+    fun evaluate(script: String) {
+        if (loaded) webView.evaluateJavascript(script, null)
+    }
+    fun pushBackground() {
+        evaluate("window.clipFlowLyrics?.setBackground(${backgroundJson(latestBackground.value, backgroundAlbum)})")
+    }
     fun pushState() {
+        if (!loaded) return
         webView.evaluateJavascript(
             "window.clipFlowLyrics?.setLines(${JSONObject.quote(latestLines.value)});" +
                 "window.clipFlowLyrics?.setPosition(${latestPosition.value});" +
                 "window.clipFlowLyrics?.setPlaying(${latestPlaying.value});" +
-                "window.clipFlowLyrics?.setSettings(${latestSettings.value.toAmllJson()})",
+                "window.clipFlowLyrics?.setSettings(${latestSettings.value.toAmllJson()});" +
+                "window.clipFlowLyrics?.setBackground(${backgroundJson(latestBackground.value, backgroundAlbum)});" +
+                "window.clipFlowLyrics?.setLyricsVisible(${latestVisible.value})",
             null,
         )
     }
@@ -107,6 +119,10 @@ fun AmllLyricView(
                     loaded = false
                     loadError = message.take(160)
                 }
+            }
+            @JavascriptInterface fun onBackgroundError(message: String) {
+                android.util.Log.w("ClipFlowAMLL", "Background: $message")
+                webView.post { backgroundFailure.value?.invoke() }
             }
         }, "ClipFlowLyrics")
         onDispose { webView.removeJavascriptInterface("ClipFlowLyrics") }
@@ -137,15 +153,13 @@ fun AmllLyricView(
             if (request.isForMainFrame) loadError = error.description.toString()
         }
     }
-        LaunchedEffect(webView, loadGeneration) {
+    LaunchedEffect(webView, loadGeneration) {
         loaded = false
         loadError = null
         val settings = withTimeoutOrNull(3_000) { preferences.lyricSettings.first() } ?: LyricSettings.DEFAULT
         latestSettings.value = settings
         withTimeoutOrNull(3_000) {
-            while (webView.width <= 0 || webView.height <= 0) {
-                kotlinx.coroutines.delay(32)
-            }
+            while (webView.width <= 0 || webView.height <= 0) kotlinx.coroutines.delay(32)
         }
         if (webView.width > 0 && webView.height > 0) {
             val density = context.resources.displayMetrics.density
@@ -155,40 +169,72 @@ fun AmllLyricView(
         }
     }
     LaunchedEffect(webView, lines, loaded) {
-        if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setLines(${JSONObject.quote(lines)})", null)
+        evaluate("window.clipFlowLyrics?.setLines(${JSONObject.quote(lines)})")
     }
     LaunchedEffect(webView, positionMs, loaded) {
-        if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setPosition($positionMs)", null)
+        evaluate("window.clipFlowLyrics?.setPosition($positionMs)")
     }
     LaunchedEffect(webView, lyricSettings, loaded) {
-        if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setSettings(${lyricSettings.toAmllJson()})", null)
+        evaluate("window.clipFlowLyrics?.setSettings(${lyricSettings.toAmllJson()})")
     }
     LaunchedEffect(webView, playerState?.isPlaying, loaded) {
-        if (loaded) webView.evaluateJavascript("window.clipFlowLyrics?.setPlaying(${playerState?.isPlaying ?: true})", null)
+        evaluate("window.clipFlowLyrics?.setPlaying(${playerState?.isPlaying ?: true})")
     }
+    LaunchedEffect(webView, lyricsVisible, loaded) {
+        evaluate("window.clipFlowLyrics?.setLyricsVisible($lyricsVisible)")
+    }
+    LaunchedEffect(webView, backgroundMode, coverUrl) {
+        backgroundAlbum = ""
+        if (backgroundMode == PlayerBackgroundMode.FLUID && !coverUrl.isNullOrBlank()) {
+            backgroundAlbum = loadPublicCoverDataUrl(coverUrl).orEmpty()
+            if (backgroundAlbum.isEmpty()) backgroundFailure.value?.invoke()
+        }
+        pushBackground()
+    }
+    LaunchedEffect(webView, backgroundAlbum, loaded) { pushBackground() }
     Box(modifier) {
         AndroidView(
             factory = { webView },
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.fillMaxSize().then(
+                if (lyricsVisible) Modifier else Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                },
+            ),
         )
-        loadError?.let { error ->
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.weight(1f))
-                Text("AMLL 歌词加载失败", color = inactiveColor)
-                if (error.isNotBlank()) Text(error, color = inactiveColor, textAlign = TextAlign.Center)
-                TextButton(onClick = { loadGeneration++ }) { Text("重试", color = inactiveColor) }
-                Spacer(Modifier.weight(1f))
+        if (lyricsVisible && lyric.isEmpty) {
+            Text("暂无歌词", Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium, color = inactiveColor)
+        }
+        if (lyricsVisible) {
+            loadError?.let { error ->
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.weight(1f))
+                    Text("AMLL 歌词加载失败", color = inactiveColor)
+                    if (error.isNotBlank()) Text(error, color = inactiveColor, textAlign = TextAlign.Center)
+                    TextButton(onClick = { loadGeneration++ }) { Text("重试", color = inactiveColor) }
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
     DisposableEffect(webView) {
         onDispose {
+            webView.evaluateJavascript("window.clipFlowLyrics?.dispose()", null)
             webView.removeJavascriptInterface("ClipFlowLyrics")
             webView.stopLoading()
             webView.destroy()
         }
     }
 }
+
+internal fun backgroundJson(mode: PlayerBackgroundMode, coverUrl: String): String = JSONObject()
+    .put("mode", if (mode == PlayerBackgroundMode.FLUID) "fluid" else "cover_blur")
+    .put("album", coverUrl)
+    .toString()
 
 internal fun LyricSettings.toAmllJson(): String = JSONObject()
     .put("blur", blur)

@@ -93,7 +93,7 @@ class BottomBarSourceGuardTest {
         assertEquals(
             "底栏的组合条件必须严格只由 shouldCompose 构成，" +
                 "不允许再拼接任何路由派生变量或布尔条件。",
-            "BottomBarPresentation.shouldCompose(showFullPlayer)",
+            "BottomBarPresentation.shouldCompose(showFullPlayer, expandProgress)",
             condition.trim(),
         )
     }

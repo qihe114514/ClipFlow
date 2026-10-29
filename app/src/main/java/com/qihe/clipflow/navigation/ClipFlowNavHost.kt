@@ -58,8 +58,6 @@ import com.qihe.clipflow.ui.component.SecondaryPageEasing
 import com.qihe.clipflow.data.music.player.MusicPlayerHolder
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
-import com.qihe.clipflow.ui.music.player.PlayerExpansionGeometry
-import com.qihe.clipflow.ui.music.player.PlayerExpansionLayer
 import com.qihe.clipflow.ui.music.player.PlayerGestureTarget
 import com.qihe.clipflow.ui.music.player.expansionBounds
 import com.qihe.clipflow.ui.music.player.shouldExpandPlayer
@@ -205,6 +203,7 @@ fun ClipFlowNavHost() {
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
     var playerTransitionActive by rememberSaveable { mutableStateOf(false) }
     var playerGestureDirection by remember { mutableIntStateOf(0) }
+    var lyricsVisible by rememberSaveable { mutableStateOf(false) }
     val expansion = rememberSaveable(
         saver = androidx.compose.runtime.saveable.Saver(
             save = { it.value },
@@ -212,6 +211,7 @@ fun ClipFlowNavHost() {
         ),
     ) { androidx.compose.animation.core.Animatable(if (showFullPlayer) 1f else 0f) }
     val expandProgress = expansion.value
+    val chromeAlpha = (1f - (expandProgress / 0.82f)).coerceIn(0f, 1f)
     LaunchedEffect(expansion.isRunning, expandProgress) {
         if (expansion.isRunning) {
             playerTransitionActive = expandProgress > 0f
@@ -226,9 +226,10 @@ fun ClipFlowNavHost() {
 
     fun settlePlayer(expanded: Boolean) {
         if (expanded) playerTransitionActive = true
+        else lyricsVisible = false
         playerGestureDirection = 0
         playerScope.launch {
-            showFullPlayer = expanded
+            if (expanded) showFullPlayer = true
             expansion.animateTo(if (expanded) 1f else 0f, tween(PLAYER_EXPAND_MILLIS, easing = SecondaryPageEasing))
             if (!expanded) {
                 showFullPlayer = false
@@ -376,7 +377,7 @@ fun ClipFlowNavHost() {
                     // 覆盖左侧区域的阶段，主页面与底栏仍会露出，直到滑入完成。
                     // 这与 iOS 的 push 过渡一致——下层界面在推入过程中本来就可见，
                     // 底栏又属于主页面；相比之下「预览期缺底栏」才是真正的缺陷。
-                    if (BottomBarPresentation.shouldCompose(showFullPlayer)) {
+                    if (BottomBarPresentation.shouldCompose(showFullPlayer, expandProgress)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -404,7 +405,7 @@ fun ClipFlowNavHost() {
                                 interactive = BottomBarPresentation.isInteractive(
                                     currentRoute,
                                     primaryRoutes,
-                                ),
+                                ) && expandProgress == 0f,
                             )
                         }
                     }
@@ -537,9 +538,10 @@ fun ClipFlowNavHost() {
             }
         }
 
-        if (showTopBarBlur && !showFullPlayer) {
+        if (showTopBarBlur && expandProgress < 0.999f) {
             Box(
                 modifier = Modifier
+                    .graphicsLayer { alpha = chromeAlpha }
                     .fillMaxWidth()
                     .height(TOP_BAR_BLUR_HEIGHT_DP.dp)
                     .align(Alignment.TopCenter)
@@ -551,9 +553,10 @@ fun ClipFlowNavHost() {
             }
         }
 
-        if (showTopBar && !showFullPlayer) {
+        if (showTopBar && expandProgress < 0.999f) {
             Box(
                 modifier = Modifier
+                    .graphicsLayer { alpha = chromeAlpha }
                     .fillMaxWidth()
                     .height(PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp)
                     .align(Alignment.TopCenter)
@@ -614,7 +617,9 @@ fun ClipFlowNavHost() {
 
         // ========== 全屏播放器（Apple Music 风格） ==========
         // 系统返回键先收起播放器，而不是退出应用。
-        BackHandler(enabled = showFullPlayer || playerTransitionActive) { settlePlayer(false) }
+        BackHandler(enabled = showFullPlayer || playerTransitionActive) {
+            if (lyricsVisible) lyricsVisible = false else settlePlayer(false)
+        }
         if ((showFullPlayer || playerTransitionActive) && playerState.hasTrack) {
             val maskBounds = expansionBounds(
                 miniPlayerBounds ?: Rect.Zero,
@@ -659,29 +664,16 @@ fun ClipFlowNavHost() {
                     fullCoverBounds = unscaledPlayerBounds(it, maskBounds.left, maskBounds.top, maskScaleX, maskScaleY)
                 },
                 expansionProgress = { expandProgress },
+                lyricsVisible = lyricsVisible,
+                onLyricsVisibilityChange = { lyricsVisible = it },
                 modifier = fullMask,
             )
-            val mini = miniPlayerBounds
-            val miniCover = miniCoverBounds
-            val cover = fullCoverBounds
-            if (mini != null && miniCover != null && cover != null) {
-                if (expandProgress < 0.999f) {
-                    PlayerExpansionLayer(
-                        coverUrl = playerState.current?.coverUrl,
-                        progress = expandProgress,
-                        geometry = PlayerExpansionGeometry(mini, miniCover, cover),
-                        viewportWidth = viewportSize.width,
-                        viewportHeight = viewportSize.height,
-                        backdrop = sceneBackdrop,
-                    )
-                }
-            }
         }
         if (playerState.hasTrack) {
             val mini = miniPlayerBounds
             val miniCover = miniCoverBounds
             val cover = fullCoverBounds
-            val gestureBounds = if (showFullPlayer && miniCover != null && cover != null) {
+            val gestureBounds = if (showFullPlayer && !lyricsVisible && miniCover != null && cover != null) {
                 com.qihe.clipflow.ui.music.player.expansionBounds(miniCover, cover, expandProgress)
             } else {
                 mini

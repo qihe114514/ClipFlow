@@ -2,6 +2,7 @@ package com.qihe.clipflow.ui.music.lyric
 
 import com.qihe.clipflow.data.music.lyric.LyricDocument
 import com.qihe.clipflow.data.preferences.LyricSettings
+import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
 import com.qihe.clipflow.data.music.lyric.LyricLine
 import com.qihe.clipflow.data.music.lyric.LyricWord
 import org.json.JSONArray
@@ -35,6 +36,22 @@ class AmllLyricSerializationTest {
         assertEquals(false, json.getBoolean("spring"))
         assertEquals(false, json.getBoolean("scale"))
         assertEquals(0.8, json.getDouble("wordFadeWidth"), 0.001)
+    }
+
+    @Test
+    fun defaultsEnableBlurAtTwentyFourAndCoverBackground() {
+        assertTrue(LyricSettings.DEFAULT.blur)
+        assertEquals(24, LyricSettings.DEFAULT.fontSizeSp)
+        assertEquals(PlayerBackgroundMode.COVER_BLUR, PlayerBackgroundMode.fromPersisted(null))
+        assertEquals(PlayerBackgroundMode.FLUID, PlayerBackgroundMode.fromPersisted("fluid"))
+        assertEquals(PlayerBackgroundMode.COVER_BLUR, PlayerBackgroundMode.fromPersisted("invalid"))
+    }
+
+    @Test
+    fun backgroundBridgeUsesOfficialFluidModeAndEscapesCover() {
+        val json = org.json.JSONObject(backgroundJson(PlayerBackgroundMode.FLUID, "https://example.com/a\"b.jpg"))
+        assertEquals("fluid", json.getString("mode"))
+        assertEquals("https://example.com/a\"b.jpg", json.getString("album"))
     }
 
     @Test

@@ -22,7 +22,8 @@ object BottomBarPresentation {
      * 正确做法是让底栏始终组合，把「二级页看不见它」交给不透明的二级页去遮挡。
      * 如需修改本函数，请先确认不会破坏这个约束。
      */
-    fun shouldCompose(showFullPlayer: Boolean): Boolean = !showFullPlayer
+    fun shouldCompose(showFullPlayer: Boolean, expansionProgress: Float = if (showFullPlayer) 1f else 0f): Boolean =
+        expansionProgress < 0.999f
 
     /**
      * 底栏是否响应触摸与无障碍。

@@ -92,14 +92,14 @@ fun MiniPlayerBar(
                     modifier = Modifier
                         .size(42.dp)
                         .onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }
-                        .graphicsLayer { alpha = if (revealProgress > 0f) 0f else 1f }
+                        .graphicsLayer { alpha = 1f - revealProgress.coerceIn(0f, 1f) }
                         .clip(RoundedRectangle(10.dp, RoundedCornerStyle.Continuous)),
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(
                     Modifier
                         .weight(1f)
-                        .graphicsLayer { alpha = (1f - revealProgress * 1.6f).coerceIn(0f, 1f) },
+                        .graphicsLayer { alpha = 1f - revealProgress.coerceIn(0f, 1f) },
                 ) {
                     Text(track.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp,
                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -110,7 +110,7 @@ fun MiniPlayerBar(
                     Modifier
                         .size(38.dp)
                         .onGloballyPositioned { onPlayButtonBounds(it.boundsInRoot()) }
-                        .graphicsLayer { alpha = (1f - revealProgress * 1.6f).coerceIn(0f, 1f) }
+                        .graphicsLayer { alpha = 1f - revealProgress.coerceIn(0f, 1f) }
                         .clip(CircleShape)
                         .clickable(onClick = onTogglePlay),
                     contentAlignment = Alignment.Center,
@@ -126,6 +126,7 @@ fun MiniPlayerBar(
         }
         Box(
             Modifier
+                .graphicsLayer { alpha = 1f - revealProgress.coerceIn(0f, 1f) }
                 .align(Alignment.BottomStart)
                 .padding(start = 14.dp)
                 .fillMaxWidth(state.progress.coerceIn(0f, 1f))
