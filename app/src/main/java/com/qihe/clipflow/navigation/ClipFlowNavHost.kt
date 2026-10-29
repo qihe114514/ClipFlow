@@ -56,15 +56,17 @@ import com.qihe.clipflow.ui.component.LocalGlassStyle
 import com.qihe.clipflow.ui.component.blurExtraFor
 import com.qihe.clipflow.ui.component.glassEffectsFor
 import com.qihe.clipflow.ui.component.wallpaperContrastScale
-import com.qihe.clipflow.ui.component.SecondaryPageEasing
 import com.qihe.clipflow.data.music.player.MusicPlayerHolder
 import com.qihe.clipflow.ui.music.player.MiniPlayerBar
-import com.qihe.clipflow.ui.music.player.PlayerRevealShape
+import com.qihe.clipflow.ui.music.player.PlayerExpansionGlass
+import com.qihe.clipflow.ui.music.player.playerContainerBounds
+import com.qihe.clipflow.ui.music.player.playerArtworkBounds
 import com.qihe.clipflow.ui.music.player.SharedPlayerCover
 import com.qihe.clipflow.ui.music.player.playerCornerRadius
 import com.qihe.clipflow.ui.music.player.MusicPlayerScreen
+import com.qihe.clipflow.ui.music.player.PlayerRevealShape
 import com.qihe.clipflow.ui.music.player.PlayerGestureTarget
-import com.qihe.clipflow.ui.music.player.expansionBounds
+import com.qihe.clipflow.ui.music.player.playerArtworkBounds
 import com.qihe.clipflow.ui.music.player.shouldExpandPlayer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -75,6 +77,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.overscroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -247,8 +250,8 @@ fun ClipFlowNavHost() {
             expansion.animateTo(
                 targetValue = if (expanded) 1f else 0f,
                 animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = Spring.StiffnessMedium,
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 300f,
                 ),
                 initialVelocity = if (viewportSize.height > 0) -velocityY / viewportSize.height else 0f,
             )
@@ -444,7 +447,7 @@ fun ClipFlowNavHost() {
                                 // 只做整幅位移，**不能配 fadeIn**：淡入意味着页面在过渡
                                 // 前半段是半透明的，底下的主页面连同底栏会隔着它透出来。
                                 // 整幅滑入 + 全程不透明，才能让二级页从第一帧就完全遮住下面。
-                                slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { it }
+                                slideInHorizontally(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f)) { it }
                         }
                     },
                     exitTransition = {
@@ -454,7 +457,7 @@ fun ClipFlowNavHost() {
                         } else {
                             // 二级→二级同样只做整幅位移：旧二级页在推入新页面时
                             // 也必须全程不透明，否则淡出/缩放会露出下面的主页面与底栏。
-                            slideOutHorizontally(tween(300, easing = SecondaryPageEasing)) { -it }
+                            slideOutHorizontally(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f)) { -it }
                         }
                     },
                     popEnterTransition = {
@@ -462,7 +465,7 @@ fun ClipFlowNavHost() {
                         if (to in primaryRoutes) {
                             EnterTransition.None
                         } else {
-                            slideInHorizontally(tween(300, easing = SecondaryPageEasing)) { -it }
+                            slideInHorizontally(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f)) { -it }
                         }
                     },
                     popExitTransition = {
@@ -473,7 +476,7 @@ fun ClipFlowNavHost() {
                             // 返回时**不淡出、不缩放**，只整幅右移：二级页要一路遮住下面，
                             // 直到完全移出屏幕为止。淡出或缩放都会在中途露出被揭开的主界面，
                             // 预测性返回手势的预览观感也会打折。
-                            slideOutHorizontally(tween(300, easing = SecondaryPageEasing)) { it }
+                            slideOutHorizontally(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f)) { it }
                         }
                     }
                     ) {
@@ -602,14 +605,20 @@ fun ClipFlowNavHost() {
                 val mini = miniPlayerBounds
                 clip = mini != null && expandProgress < 0.999f
                 if (clip) {
+                    val container = playerContainerBounds(
+                        mini!!,
+                        Rect(0f, 0f, size.width, size.height),
+                        expandProgress,
+                    )
                     shape = PlayerRevealShape(
-                        bounds = expansionBounds(
-                            mini!!,
-                            Rect(0f, 0f, size.width, size.height),
-                            expandProgress,
-                        ),
+                        bounds = container,
                         cornerRadius = playerCornerRadius(20.dp, expandProgress),
                     )
+                    translationX = container.left
+                    translationY = container.top
+                } else {
+                    translationX = 0f
+                    translationY = 0f
                 }
             }
             MusicPlayerScreen(
@@ -636,7 +645,7 @@ fun ClipFlowNavHost() {
             label = "miniPlayerBottomPadding",
         )
         AnimatedVisibility(
-            visible = hasTrack && (!showFullPlayer || playerTransitionActive),
+            visible = hasTrack && expandProgress == 0f,
             enter = EnterTransition.None,
             exit = fadeOut(tween(PLAYER_EXPAND_MILLIS)),
             modifier = Modifier
@@ -658,6 +667,24 @@ fun ClipFlowNavHost() {
                 )
             }
         }
+        val mini = miniPlayerBounds
+        if (mini != null && expandProgress > 0f && expandProgress < 0.999f) {
+            val container = playerContainerBounds(
+                mini,
+                Rect(0f, 0f, viewportSize.width.toFloat(), viewportSize.height.toFloat()),
+                expandProgress,
+            )
+            CompositionLocalProvider(LocalLiquidBackdrop provides sceneBackdrop) {
+                PlayerExpansionGlass(
+                    bounds = container,
+                    corner = playerCornerRadius(20.dp, expandProgress),
+                    backdrop = sceneBackdrop,
+                    glassStyle = glassStyle,
+                    coverUrl = currentCoverUrl,
+                    progress = expandProgress,
+                )
+            }
+        }
         val miniCover = miniCoverBounds
         val fullCover = fullCoverBounds
         if (sharedCoverVisible && miniCover != null && fullCover != null) {
@@ -673,7 +700,7 @@ fun ClipFlowNavHost() {
             val miniCover = miniCoverBounds
             val cover = fullCoverBounds
             val gestureBounds = if (showFullPlayer && !lyricsVisible && miniCover != null && cover != null) {
-                com.qihe.clipflow.ui.music.player.expansionBounds(miniCover, cover, expandProgress)
+                playerArtworkBounds(miniCover, cover, expandProgress)
             } else {
                 mini
             }

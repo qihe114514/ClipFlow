@@ -2,6 +2,6 @@
 
 | Plan | Title | Severity | Status |
 | --- | --- | --- | --- |
-| 001 | Reveal the player through a mask and stabilize liquid-button stretching | HIGH | IN PROGRESS |
+| 001 | Reveal the player through a mask and stabilize liquid-button stretching | HIGH | SUPERSEDED |
 
-Recommended execution order: implement plan 001 as one coordinated change because the player reveal, shared cover, and gesture coordinate fixes affect the same interaction. Validate slow drags and interruptions on a device before release; geometry tests alone cannot establish visual continuity.
+The initial mask-only proposal was replaced after reviewing the user's Vanilla Music recording and decompiling its APK. The implementation now uses a continuously expanding liquid-glass container, independent artwork curves, spring page transitions, and nested-scroll boundary physics. Validate slow drags and release continuity on a device before delivery; geometry tests alone cannot establish visual continuity.

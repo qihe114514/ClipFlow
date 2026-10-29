@@ -56,6 +56,7 @@ import com.qihe.clipflow.R
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.qihe.clipflow.ui.component.clipFlowOverscroll
 import com.qihe.clipflow.ui.component.ContrastPreset
 import com.qihe.clipflow.ui.component.IntensityPreset
 import com.qihe.clipflow.ui.component.LiquidButton
@@ -192,10 +193,13 @@ fun PersonalizationScreen(
         }
     }
 
+    val pageScrollState = rememberScrollState()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .clipFlowOverscroll(pageScrollState)
+            .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -32,6 +32,7 @@ import com.qihe.clipflow.ui.components.GlassOrb
 import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
+import com.qihe.clipflow.ui.component.clipFlowOverscroll
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
 import com.qihe.clipflow.ui.components.PrivacyConsentDialog
@@ -53,11 +54,13 @@ fun AboutScreen(navController: NavHostController) {
     var updateDownloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val downloadManager = remember { com.qihe.clipflow.util.DownloadManager(context) }
     val downloadState by downloadManager.downloadState.collectAsState()
+    val pageScrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .clipFlowOverscroll(pageScrollState)
+            .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp)
             .padding(bottom = 100.dp),

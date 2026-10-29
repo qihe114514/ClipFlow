@@ -26,16 +26,19 @@ import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
+import com.qihe.clipflow.ui.component.clipFlowOverscroll
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
 
 @Composable
 fun OpenSourceScreen() {
     val context = LocalContext.current
 
+    val pageScrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .clipFlowOverscroll(pageScrollState)
+            .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
             // 应用是 edge-to-edge 的，末尾内容必须让出系统导航栏，否则最后一段被压住。
             .padding(

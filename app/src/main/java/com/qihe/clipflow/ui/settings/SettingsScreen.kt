@@ -56,6 +56,7 @@ import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
 import com.qihe.clipflow.ui.component.SecondaryPageSection
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
+import com.qihe.clipflow.ui.component.clipFlowOverscroll
 import com.qihe.clipflow.ui.component.LiquidButton
 import com.qihe.clipflow.ui.components.GlassIconButton
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
@@ -150,11 +151,13 @@ fun SettingsScreen(
         }
     }
 
+    val pageScrollState = rememberScrollState()
     SecondaryPageSection(index = 0) {
         Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .clipFlowOverscroll(pageScrollState)
+            .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)

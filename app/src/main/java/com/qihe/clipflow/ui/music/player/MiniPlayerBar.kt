@@ -73,6 +73,12 @@ fun MiniPlayerBar(
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = miniPlayerContentAlpha(revealProgress)
+                    val scale = 1f - 0.1f * revealProgress.coerceIn(0f, 1f)
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .then(if (glass.isOff) {
                     Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), shape)
                 } else {
@@ -88,7 +94,7 @@ fun MiniPlayerBar(
                 })
                 .background(readabilityScrim, shape)
                 .clip(shape)
-                .graphicsLayer { alpha = (1f - revealProgress).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = if (revealProgress > 0f) 0f else 1f }
                 .clickable(onClick = onExpand)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {

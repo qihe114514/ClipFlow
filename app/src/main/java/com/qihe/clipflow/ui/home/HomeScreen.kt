@@ -1,5 +1,8 @@
 package com.qihe.clipflow.ui.home
 
+import com.qihe.clipflow.ui.component.clipFlowOverscroll
+
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -69,10 +72,12 @@ private val features = listOf(
 
 @Composable
 fun HomeScreen(navController: NavHostController) {
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .clipFlowOverscroll(scrollState)
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp)
             .padding(bottom = 100.dp),

@@ -1,6 +1,6 @@
 # 001 — Reveal the player through a mask and stabilize liquid-button stretching
 
-- **Status**: IN PROGRESS
+- **Status**: SUPERSEDED BY REFERENCE-APP IMPLEMENTATION
 - **Commit**: 5b3e1a0
 - **Severity**: HIGH
 - **Category**: Physicality, performance, gesture stability

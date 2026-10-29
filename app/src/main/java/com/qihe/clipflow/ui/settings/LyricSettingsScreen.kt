@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.preferences.LyricSettings
 import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
+import com.qihe.clipflow.ui.component.clipFlowOverscroll
 import com.qihe.clipflow.ui.component.LiquidToggle
 import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.components.GlassCard
@@ -62,10 +63,12 @@ class LyricSettingsViewModel(application: Application) : AndroidViewModel(applic
 fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsState()
     val background by viewModel.background.collectAsState()
+    val pageScrollState = rememberScrollState()
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .clipFlowOverscroll(pageScrollState)
+            .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
             .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
     ) {
