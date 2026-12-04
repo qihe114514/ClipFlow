@@ -26,14 +26,13 @@ import androidx.navigation.NavHostController
 import com.qihe.clipflow.BuildConfig
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.navigation.Screen
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.components.ClipFlowSectionHeader
-import com.qihe.clipflow.ui.components.GlassOrb
-import com.qihe.clipflow.ui.components.GlassCard
+import com.qihe.clipflow.ui.components.AppMark
+import com.qihe.clipflow.ui.components.ContentGroup
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
-import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
 import com.qihe.clipflow.ui.component.clipFlowOverscroll
-import com.qihe.clipflow.ui.component.LiquidButton
+import com.qihe.clipflow.ui.components.AppButton
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
 import com.qihe.clipflow.ui.components.PrivacyConsentDialog
 import com.qihe.clipflow.util.UpdateManager
@@ -62,12 +61,12 @@ fun AboutScreen(navController: NavHostController) {
             .clipFlowOverscroll(pageScrollState)
             .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp)
+            .padding(top = TOP_BAR_CONTENT_START_DP.dp)
             .padding(bottom = 100.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 应用图标
-        GlassOrb(
+        AppMark(
             icon = ClipFlowIcons.Download,
             contentDescription = null,
             size = 76.dp,
@@ -77,7 +76,7 @@ fun AboutScreen(navController: NavHostController) {
 
         Text(
             text = "ClipFlow",
-            style = MaterialTheme.typography.displayMedium.withAdaptiveTitleShadow(),
+            style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -101,7 +100,7 @@ fun AboutScreen(navController: NavHostController) {
         Spacer(Modifier.height(40.dp))
 
         // ========== 基本信息 ==========
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(0)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(0)) {
             Column {
                 AboutInfoRow(label = "应用名称", value = "ClipFlow")
                 HorizontalDivider(
@@ -113,7 +112,7 @@ fun AboutScreen(navController: NavHostController) {
                     modifier = Modifier.padding(vertical = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)
                 )
-                AboutInfoRow(label = "最低支持", value = "Android 10+")
+                AboutInfoRow(label = "最低支持", value = "Android 12+")
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)
@@ -126,7 +125,7 @@ fun AboutScreen(navController: NavHostController) {
         Spacer(Modifier.height(24.dp))
 
         // ========== 开发者信息 ==========
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(1)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(1)) {
             Column {
                 AboutInfoRow(label = "开发者", value = "其核")
                 HorizontalDivider(
@@ -151,7 +150,7 @@ fun AboutScreen(navController: NavHostController) {
                 .padding(bottom = 8.dp),
         )
 
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(2)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(2)) {
             Column {
                 // B站
                 ExternalLinkRow(
@@ -189,7 +188,7 @@ fun AboutScreen(navController: NavHostController) {
                 .padding(bottom = 8.dp),
         )
 
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(3)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(3)) {
             Column {
                 // 当前版本 + 手动检查
                 Row(
@@ -282,7 +281,7 @@ fun AboutScreen(navController: NavHostController) {
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)
                     )
                     if (downloadedApk != null) {
-                        LiquidButton(
+                        AppButton(
                             onClick = {
                                 downloadedApk?.let { file ->
                                     if (context.packageManager.canRequestPackageInstalls()) {
@@ -328,7 +327,7 @@ fun AboutScreen(navController: NavHostController) {
                             }
                         }
                     } else {
-                        LiquidButton(
+                        AppButton(
                             onClick = {
                                 downloadManager.reset()
                                 updateDownloadJob = scope.launch {
@@ -359,7 +358,7 @@ fun AboutScreen(navController: NavHostController) {
         Spacer(Modifier.height(24.dp))
 
         // ========== 开源与须知 ==========
-        GlassCard(
+        ContentGroup(
             modifier = Modifier.fillMaxWidth().secondaryPageEntrance(4),
             onClick = { navController.navigate(Screen.OpenSource.route) }
         ) {
@@ -399,7 +398,7 @@ fun AboutScreen(navController: NavHostController) {
 
         Spacer(Modifier.height(24.dp))
         // ========== 隐私 ==========
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(5)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(5)) {
             Column {
                 // 查看隐私政策
                 Row(
@@ -421,7 +420,7 @@ fun AboutScreen(navController: NavHostController) {
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
-                    LiquidButton(
+                    AppButton(
                         onClick = { showPrivacy = true },
                         modifier = Modifier.size(36.dp),
                         contentPadding = PaddingValues(0.dp),
@@ -460,7 +459,7 @@ fun AboutScreen(navController: NavHostController) {
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f)
                     )
-                    LiquidButton(
+                    AppButton(
                         onClick = {
                             (context.applicationContext as? com.qihe.clipflow.ClipFlowApp)?.revokeUmengConsent()
                             scope.launch {

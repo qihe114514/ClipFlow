@@ -46,7 +46,7 @@ fun DownloadProgressDialog(
     )
 
     Dialog(onDismissRequest = { if (state?.isComplete == true) onDismiss() }) {
-        GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+        DialogSurface(modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -142,9 +142,9 @@ fun DownloadProgressDialog(
             when {
                 state?.isComplete == true -> {
                     val context = LocalContext.current
-                    GlassDialogActions {
-                        DialogSecondaryButton(text = "关闭", onClick = onDismiss)
-                        DialogPrimaryButton(
+                    DialogActions {
+                        DialogSecondaryAction(text = "关闭", onClick = onDismiss)
+                        DialogPrimaryAction(
                             text = "打开",
                             onClick = {
                                 openSavedMedia(context, state, mediaType)
@@ -154,17 +154,17 @@ fun DownloadProgressDialog(
                     }
                 }
                 state?.error != null -> {
-                    GlassDialogActions {
-                        DialogPrimaryButton(text = "关闭", onClick = onDismiss)
+                    DialogActions {
+                        DialogPrimaryAction(text = "关闭", onClick = onDismiss)
                     }
                 }
                 state?.isDownloading == true -> {
-                    GlassDialogActions {
+                    DialogActions {
                         if (onCancel != null) {
-                            DialogDangerButton(text = "取消下载", onClick = onCancel)
+                            DialogDestructiveAction(text = "取消下载", onClick = onCancel)
                         }
                         if (onBackground != null) {
-                            DialogPrimaryButton(text = "后台下载", onClick = onBackground)
+                            DialogPrimaryAction(text = "后台下载", onClick = onBackground)
                         }
                     }
                 }

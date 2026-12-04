@@ -14,16 +14,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.qihe.clipflow.data.repository.DouyinParseRoute
-import com.qihe.clipflow.ui.components.GlassCard
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.component.LiquidButtonTint
+import com.qihe.clipflow.ui.components.ContentGroup
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.AppButtonTint
 
 @Composable
 fun ParseRouteCard(
     selectedRoute: DouyinParseRoute,
     onRouteChange: (DouyinParseRoute) -> Unit
 ) {
-    GlassCard {
+    ContentGroup {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "\u89e3\u6790\u7ebf\u8def",
@@ -35,10 +35,10 @@ fun ParseRouteCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DouyinParseRoute.entries.forEach { route ->
-                    LiquidButton(
+                    AppButton(
                         onClick = { onRouteChange(route) },
                         modifier = Modifier.weight(1f),
-                        tint = if (selectedRoute == route) LiquidButtonTint else Color.Unspecified,
+                        tint = if (selectedRoute == route) AppButtonTint else Color.Unspecified,
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
                         Text(

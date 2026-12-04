@@ -2,37 +2,19 @@
 
 > 视频无水印解析 + 网易云音乐解析 + Apple Music 风格播放器
 
-复制任意链接粘贴到 ClipFlow：抖音 / 小红书 / B 站自动识别平台，网易云歌曲、歌单、专辑可批量下载并自动封装封面与逐字歌词。界面基于 Jetpack Compose 与液态玻璃效果构建，支持壁纸动态取色、底栏拖动排序和 Android 预测性返回。
+复制任意链接粘贴到 ClipFlow：抖音 / 小红书 / B 站自动识别平台，网易云歌曲、歌单、专辑可批量下载并自动封装封面与逐字歌词。界面使用 Jetpack Compose、Material 3 与 Glasmio 的分组列表组件，支持系统动态配色、底栏排序和 Android 预测性返回。
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.9.0-6B9DFC" alt="版本 4.9.0" />
-  <img src="https://img.shields.io/badge/Android-10%2B-3DDC84" alt="Android 10+" />
+  <img src="https://img.shields.io/badge/version-5.0.2-6B9DFC" alt="版本 5.0.2" />
+  <img src="https://img.shields.io/badge/Android-12%2B-3DDC84" alt="Android 12+" />
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="GPLv3" />
 </p>
-
-<p align="center">
-  <img src="screenshots/home.jpg" width="46%" alt="ClipFlow 首页" />
-  <img src="screenshots/douyin.jpg" width="46%" alt="抖音解析" />
-</p>
-<p align="center">
-  <img src="screenshots/xiaohongshu.jpg" width="46%" alt="小红书解析" />
-  <img src="screenshots/bilibili.jpg" width="46%" alt="B 站解析" />
-</p>
-<p align="center">
-  <img src="screenshots/personalization.jpg" width="46%" alt="壁纸与玻璃效果" />
-  <img src="screenshots/settings.jpg" width="46%" alt="设置" />
-</p>
-<p align="center">
-  <img src="screenshots/history.jpg" width="46%" alt="解析历史" />
-</p>
-
-<p align="center"><sub>截图以 1272×2772 / 450dpi 的 1.5K 屏幕参数拍摄，仓库内缩放为 1000px 宽；首页“核心特性”为横向滑动卡片，截图中的底栏顺序是拖动排序后的示例，默认顺序为“主页 / 抖音 / 小红书 / B 站”。</sub></p>
 
 ## 下载
 
 [下载最新版 APK](https://github.com/qihe114514/ClipFlow/releases/latest) · [查看所有版本](https://github.com/qihe114514/ClipFlow/releases)
 
-当前构建：**v4.9.0**（versionCode **123**）· 最低支持：**Android 10（API 29）** · 目标 SDK：**API 37**
+当前构建：**v5.0.2**（versionCode **128**）· 最低支持：**Android 12（API 31）** · 目标 SDK：**API 37**
 
 Releases 页面上的可下载版本以实际发布记录为准；README 与 `RELEASE_NOTES_v*.md` 描述的是仓库当前构建。
 
@@ -62,7 +44,7 @@ Releases 页面上的可下载版本以实际发布记录为准；README 与 `RE
 
 - 全屏播放器仿 Apple Music：封面高斯模糊铺底、点击封面切换全屏纯歌词、可拖动进度条、随机 / 上一首 / 播放暂停 / 下一首 / 循环（关 / 列表 / 单曲）。
 - 逐字歌词使用官方 AMLL Core 0.6.0 本地渲染，新安装默认开启歌词模糊并使用 24 号字，按播放帧同步逐字时间轴，支持翻译、音译和背景和声；可在播放器设置中调整外观、动画及封面模糊 / AMLL 流体背景。
-- 迷你播放器支持跟随手指展开，快速短上滑按速度惯性展开；液态玻璃与封面共用同一展开进度，播放页内容随玻璃轮廓揭示。
+- 迷你播放器支持跟随手指展开，快速短上滑按速度惯性展开；封面和播放页内容由同一展开进度衔接。
 - 全局迷你播放条常驻底栏上方，任意页面都能暂停、继续或进入播放器；系统返回键先收起播放器。
 - 播放器接管音频焦点，来电或其他应用播放时自动让出。
 
@@ -76,14 +58,12 @@ Releases 页面上的可下载版本以实际发布记录为准；README 与 `RE
 
 ### 界面与个性化
 
-- **液态玻璃**：顶栏、底栏、卡片、弹窗和下载面板使用 Kyant Backdrop 的模糊、折射与高光效果。
-- **连续圆角**：卡片、输入框、缩略图、弹窗和分组容器统一使用 G2 / squircle 连续曲率圆角。
-- **图标体系**：界面操作图标使用 Lucide 线性图标，保持 24dp / 2dp 描边节奏；底栏的抖音、B 站图标使用同粗细的线性品牌图形，首页与历史卡片使用实心品牌标识。
-- **壁纸**：可选择自定义图片，调整透明度与对比度；关闭壁纸时卡片切换为不依赖背景采样的实体表面，并使用实线边框提升对比度。
-- **动态取色**：壁纸可见时从当前壁纸提取主题色；关闭壁纸后，Android 12+ 使用系统 Monet 取色，Android 10 / 11 回退到内置品牌色。
-- **外观模式**：跟随系统、浅色、深色。
-- **页面设置**：可选择启动页；底栏图标支持长按拖动排序，并保留无障碍左移 / 右移操作。
-- **预测性返回**：Android 14+ 上，设置、历史、关于等二级页面会跟随返回手势实时过渡，取消手势自动回弹。
+- **分组页面**：首页和外观页使用 Glasmio 分组列表与行组件；解析、历史和设置页以实体表面、标准分隔线和清楚的文字层级组织内容。
+- **系统控件**：输入框、按钮、开关、滑块、导航栏、对话框和底部页面使用 Compose Material 3 组件。
+- **颜色与主题**：支持跟随系统、浅色和深色模式。Android 12+ 可开启系统动态配色。
+- **图标**：界面操作使用 Lucide 线性图标，平台标识保留各自的品牌图形。
+- **页面设置**：可选择启动页，拖动调整底部导航顺序，并通过无障碍操作逐项移动。
+- **预测性返回**：Android 14+ 上，设置、历史、关于等二级页面会跟随返回手势过渡，取消手势时恢复原位。
 
 ### 解析历史
 
@@ -146,13 +126,13 @@ B 站需要更高清晰度时，先在 B 站页面右上角扫码或使用手机
 | 图片 | Coil |
 | 本地数据 | Room、DataStore |
 | 播放与合成 | Media3（ExoPlayer）、Android MediaMuxer |
-| 视觉 | Kyant Backdrop、连续曲率圆角、Lucide 图标 |
-| 最低 / 目标 SDK | Android 10（29）/ API 37 |
+| 视觉 | Glasmio、Material 3、Lucide 图标 |
+| 最低 / 目标 SDK | Android 12（31）/ API 37 |
 | 构建 | JDK 21 + Android Gradle Plugin，KSP |
 
 ## 构建
 
-需要 JDK 21 与 Android SDK 37：
+需要 JDK 21、Python 3 与 Android SDK 37：
 
 ```bash
 ./gradlew assembleDebug
@@ -170,7 +150,7 @@ B 站需要更高清晰度时，先在 B 站页面右上角扫码或使用手机
 
 - GitHub：[qihe114514/ClipFlow](https://github.com/qihe114514/ClipFlow)
 - 许可证：GNU General Public License v3.0（GPLv3），完整协议见 [LICENSE](LICENSE)。
-- 第三方组件：Jetpack Compose、AndroidX、Navigation Compose、Room、DataStore、Media3、Retrofit、OkHttp、Gson、Coil、Kyant Backdrop、Accompanist、Lucide（ISC）和友盟 SDK 等，分别遵循各自项目的许可证与使用条款。
+- 第三方组件：Jetpack Compose、AndroidX、Navigation Compose、Glasmio（Apache-2.0）、Room、DataStore、Media3、Retrofit、OkHttp、Gson、Coil、Accompanist、Lucide（ISC）和友盟 SDK 等，分别遵循各自项目的许可证与使用条款。Glasmio 发布包的 `THIRD_PARTY_NOTICES.md` 列明它包含的上游改编内容与许可。
 - 更新日志见 [CHANGELOG.md](CHANGELOG.md)，各版本说明见根目录的 `RELEASE_NOTES_v*.md`。
 
 ClipFlow 按现状提供，不保证第三方平台接口、资源链接或登录服务持续可用。平台规则、版权归属和内容访问权限由相应平台及权利人决定。

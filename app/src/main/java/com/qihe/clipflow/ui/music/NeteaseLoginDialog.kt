@@ -34,11 +34,11 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.qihe.clipflow.data.music.NeteaseQrCode
 import com.qihe.clipflow.data.music.NeteaseQrStatus
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
-import com.qihe.clipflow.ui.components.GlassIconButton
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
+import com.qihe.clipflow.ui.components.IconActionButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +116,7 @@ fun NeteaseLoginDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        GlassDialogCard(
+        DialogSurface(
             modifier = Modifier.fillMaxWidth(0.92f),
             contentPadding = PaddingValues(22.dp),
         ) {
@@ -129,7 +129,7 @@ fun NeteaseLoginDialog(
                 Spacer(Modifier.width(10.dp))
                 Text("登录网易云音乐", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.weight(1f))
-                GlassIconButton(
+                IconActionButton(
                     icon = ClipFlowIcons.Refresh,
                     contentDescription = "刷新二维码",
                     onClick = { refreshKey += 1 },
@@ -173,13 +173,13 @@ fun NeteaseLoginDialog(
                     )
                 }
                 if (error != null) {
-                    LiquidButton(onClick = { refreshKey += 1 }) { Text("重新获取") }
+                    AppButton(onClick = { refreshKey += 1 }) { Text("重新获取") }
                 }
             }
 
             Spacer(Modifier.height(18.dp))
-            GlassDialogActions {
-                DialogSecondaryButton(text = "取消", onClick = onDismiss)
+            DialogActions {
+                DialogSecondaryAction(text = "取消", onClick = onDismiss)
             }
         }
     }

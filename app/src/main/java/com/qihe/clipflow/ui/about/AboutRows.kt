@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.GlassIconButton
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.IconActionButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 
 @Composable
@@ -41,7 +41,7 @@ fun ExternalLinkRow(
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        GlassIconButton(
+        IconActionButton(
             icon = ClipFlowIcons.ExternalLink,
             contentDescription = "打开",
             onClick = {

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,11 +43,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,12 +87,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.qihe.clipflow.data.api.model.ContentItem
 import com.qihe.clipflow.data.bilibili.BilibiliSessionStore
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.component.LocalLiquidBackdrop
-import com.qihe.clipflow.ui.component.LiquidSlider
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.qihe.clipflow.ui.components.IconActionButton
+import com.qihe.clipflow.ui.components.AppSlider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -125,7 +122,6 @@ fun MediaPreviewSheet(
     var playerError by remember { mutableStateOf<PlaybackException?>(null) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPosition by remember { mutableFloatStateOf(0f) }
-    val previewBackdrop = rememberLayerBackdrop()
     val scrubFinishScope = rememberCoroutineScope()
 
     val currentItem = items.getOrNull(pagerState.currentPage)
@@ -279,9 +275,7 @@ fun MediaPreviewSheet(
                     .weight(1f)
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(previewBackdrop)
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     HorizontalPager(
                         state = pagerState,
@@ -321,25 +315,23 @@ fun MediaPreviewSheet(
                     }
                 }
 
-                CompositionLocalProvider(LocalLiquidBackdrop provides previewBackdrop) {
-                    if (items.size > 1) {
-                        Text(
-                            text = "${pagerState.currentPage + 1} / ${items.size}",
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(top = 12.dp),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                if (items.size > 1) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${items.size}",
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
 
-                    if (currentItem?.previewKind == PreviewMediaKind.VIDEO && player != null) {
-                        VideoControls(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding(),
-                            player = player,
-                            backdrop = previewBackdrop,
+                if (currentItem?.previewKind == PreviewMediaKind.VIDEO && player != null) {
+                    VideoControls(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding(),
+                        player = player,
                             controlsVisible = controlsVisible,
                             isPlaying = isPlaying,
                             playbackEnded = playbackEnded,
@@ -396,25 +388,24 @@ fun MediaPreviewSheet(
                                 player.setPlaybackSpeed(it)
                                 controlsVisible = true
                             },
-                            onRetry = {
-                                playerError = null
-                                player.prepare()
-                                player.playWhenReady = true
-                            }
-                        )
-                    }
+                        onRetry = {
+                            playerError = null
+                            player.prepare()
+                            player.playWhenReady = true
+                        }
+                    )
+                }
 
-                    if (showLongPressSpeed) {
-                        Text(
-                            text = "2x",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .background(Color.Black.copy(alpha = 0.55f), com.kyant.shapes.RoundedRectangle(12.dp, com.kyant.shapes.RoundedCornerStyle.Continuous))
-                                .padding(horizontal = 20.dp, vertical = 10.dp)
-                        )
-                    }
+                if (showLongPressSpeed) {
+                    Text(
+                        text = "2×",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    )
                 }
             }
         }
@@ -511,7 +502,7 @@ private fun ImagePreviewPage(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("图片加载失败", color = Color.White)
                 Spacer(Modifier.height(12.dp))
-                LiquidButton(onClick = onRetry) {
+                    TextButton(onClick = onRetry) {
                     Icon(ClipFlowIcons.Replay, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("重试")
@@ -537,7 +528,6 @@ private fun ImagePreviewPage(
 private fun VideoControls(
     modifier: Modifier,
     player: ExoPlayer,
-    backdrop: Backdrop,
     controlsVisible: Boolean,
     isPlaying: Boolean,
     playbackEnded: Boolean,
@@ -575,13 +565,13 @@ private fun VideoControls(
                 ) {
                     Text("播放失败", color = Color.White)
                     Spacer(Modifier.width(8.dp))
-                    LiquidButton(onClick = onRetry) { Text("重试", color = Color.White) }
+                    TextButton(onClick = onRetry) { Text("重试", color = Color.White) }
                 }
             }
 
             val sliderMax = duration.toFloat().coerceAtLeast(1f)
             val sliderValue = if (isScrubbing) scrubPosition else position.toFloat()
-            LiquidSlider(
+            AppSlider(
                 value = {
                     (if (isScrubbing) scrubPosition else position.toFloat())
                         .coerceIn(0f, sliderMax)
@@ -589,8 +579,6 @@ private fun VideoControls(
                 onValueChange = onSeekChange,
                 onValueChangeFinished = onSeekFinished,
                 valueRange = 0f..sliderMax,
-                visibilityThreshold = 0.001f,
-                backdrop = backdrop,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -598,26 +586,20 @@ private fun VideoControls(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LiquidButton(
-                    onClick = onPlayPause,
-                    modifier = Modifier.size(40.dp),
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    val icon = when {
+                IconActionButton(
+                    icon = when {
                         isPlaying -> ClipFlowIcons.Pause
                         playbackEnded -> ClipFlowIcons.Replay
                         else -> ClipFlowIcons.Play
-                    }
-                    val description = when {
+                    },
+                    contentDescription = when {
                         isPlaying -> "暂停"
                         playbackEnded -> "重播"
                         else -> "播放"
-                    }
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = description
-                    )
-                    }
+                    },
+                    onClick = onPlayPause,
+                    tint = Color.White,
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "${formatPreviewTime(sliderValue.toLong())} / ${formatPreviewTime(duration)}",
@@ -625,16 +607,12 @@ private fun VideoControls(
                     color = Color.White
                 )
                 Spacer(Modifier.weight(1f))
-                LiquidButton(
+                IconActionButton(
+                    icon = if (isMuted) ClipFlowIcons.VolumeOff else ClipFlowIcons.VolumeOn,
+                    contentDescription = if (isMuted) "取消静音" else "静音",
                     onClick = onToggleMute,
-                    modifier = Modifier.size(40.dp),
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) ClipFlowIcons.VolumeOff else ClipFlowIcons.VolumeOn,
-                        contentDescription = if (isMuted) "取消静音" else "静音"
-                    )
-                }
+                    tint = Color.White,
+                )
                 Spacer(Modifier.width(8.dp))
                 SpeedMenu(selectedSpeed = selectedSpeed, onSpeedSelected = onSpeedSelected)
             }
@@ -650,10 +628,8 @@ private fun SpeedMenu(
     var expanded by remember { mutableStateOf(false) }
     val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
     Box {
-        LiquidButton(
+        TextButton(
             onClick = { expanded = true },
-            modifier = Modifier.height(40.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
         ) {
             Text("${selectedSpeed}x", color = Color.White)
             Icon(ClipFlowIcons.ChevronDown, contentDescription = "倍速", tint = Color.White)

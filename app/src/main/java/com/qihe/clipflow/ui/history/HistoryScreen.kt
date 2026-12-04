@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.history
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,8 +13,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,19 +38,18 @@ import com.qihe.clipflow.data.local.HistoryEntity
 import com.qihe.clipflow.navigation.Screen
 import com.qihe.clipflow.navigation.historyDestinationRoute
 import com.qihe.clipflow.navigation.navigateToPrimary
-import com.qihe.clipflow.ui.components.GlassCard
-import com.qihe.clipflow.ui.components.GlassTextField
+import com.qihe.clipflow.ui.components.AppTextField
 import com.qihe.clipflow.ui.components.TypeBadge
-import com.qihe.clipflow.ui.components.DialogDangerButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
-import com.qihe.clipflow.ui.components.GlassIconButton
+import com.qihe.clipflow.ui.components.DialogDestructiveAction
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
+import com.qihe.clipflow.ui.components.IconActionButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
-import com.qihe.clipflow.ui.component.LiquidButton
+import com.qihe.clipflow.ui.components.AppButton
 import com.qihe.clipflow.ui.component.SecondaryPageSection
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.video.VideoParseViewModel
 import com.qihe.clipflow.ui.theme.DouyinAccent
 import com.qihe.clipflow.ui.theme.XiaohongshuAccent
@@ -113,7 +112,7 @@ fun HistoryScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp)
-            .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp)
+            .padding(top = TOP_BAR_CONTENT_START_DP.dp)
     ) {
 
         // ========== 搜索 + 操作栏 ==========
@@ -122,7 +121,7 @@ fun HistoryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            GlassTextField(
+            AppTextField(
                 value = uiState.searchQuery,
                 onValueChange = { viewModel.onSearch(it) },
                 placeholder = "搜索历史...",
@@ -130,7 +129,7 @@ fun HistoryScreen(
             )
 
             // 导入按钮
-            GlassIconButton(
+            IconActionButton(
                 icon = ClipFlowIcons.Upload,
                 contentDescription = "导入",
                 onClick = { importLauncher.launch(arrayOf("application/json")) },
@@ -138,7 +137,7 @@ fun HistoryScreen(
             )
 
             // 选择模式切换
-            GlassIconButton(
+            IconActionButton(
                 icon = if (uiState.isSelectionMode) ClipFlowIcons.Close else ClipFlowIcons.CheckAll,
                 contentDescription = "选择",
                 onClick = { viewModel.toggleSelectionMode() },
@@ -155,7 +154,7 @@ fun HistoryScreen(
         ) {
             HistoryTab.entries.forEach { tab ->
                 val selected = uiState.tab == tab
-                LiquidButton(
+                AppButton(
                     onClick = { viewModel.selectTab(tab) },
                     modifier = Modifier.weight(1f),
                     tint = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
@@ -182,7 +181,7 @@ fun HistoryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedRectangle(16.dp, RoundedCornerStyle.Continuous))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f))
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -190,11 +189,11 @@ fun HistoryScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (uiState.selectedIds.size == uiState.items.size && uiState.items.isNotEmpty()) {
-                        LiquidButton(onClick = { viewModel.clearSelection() }, modifier = Modifier.size(34.dp), contentPadding = PaddingValues(0.dp)) {
+                        AppButton(onClick = { viewModel.clearSelection() }, modifier = Modifier.size(34.dp), contentPadding = PaddingValues(0.dp)) {
                             Icon(ClipFlowIcons.CheckAll, "取消全选", Modifier.size(18.dp))
                         }
                     } else {
-                        LiquidButton(onClick = { viewModel.selectAll() }, modifier = Modifier.size(34.dp), contentPadding = PaddingValues(0.dp)) {
+                        AppButton(onClick = { viewModel.selectAll() }, modifier = Modifier.size(34.dp), contentPadding = PaddingValues(0.dp)) {
                             Icon(ClipFlowIcons.CheckAll, "全选", Modifier.size(18.dp))
                         }
                     }
@@ -206,7 +205,7 @@ fun HistoryScreen(
                     )
                 }
 
-                LiquidButton(
+                AppButton(
                     onClick = { viewModel.requestDelete() },
                     modifier = Modifier.size(32.dp),
                     contentPadding = PaddingValues(0.dp),
@@ -220,7 +219,7 @@ fun HistoryScreen(
 
         // ========== 导出按钮（选择模式下） ==========
         if (uiState.isSelectionMode && uiState.selectedIds.isNotEmpty()) {
-            LiquidButton(
+            AppButton(
                 onClick = { exportLauncher.launch("clipflow_history.json") },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -235,7 +234,7 @@ fun HistoryScreen(
         if (uiState.items.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(ClipFlowIcons.History, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+                    Icon(ClipFlowIcons.History, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Text(
                         if (uiState.searchQuery.isNotEmpty()) {
@@ -246,11 +245,11 @@ fun HistoryScreen(
                             "暂无视频记录"
                         },
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (uiState.searchQuery.isEmpty()) {
                         Spacer(Modifier.height(4.dp))
-                        Text("解析过的链接会自动保存在这里", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+                        Text("解析过的链接会自动保存在这里", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -258,7 +257,7 @@ fun HistoryScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 val groupedItems = uiState.items.groupBy { formatDateHeader(it.timestamp) }
                 var animationIndex = 1
@@ -318,7 +317,7 @@ fun HistoryScreen(
     // ========== 删除确认弹窗 ==========
     if (uiState.showDeleteConfirm) {
         Dialog(onDismissRequest = { viewModel.cancelDelete() }) {
-            GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+            DialogSurface(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = ClipFlowIcons.Warning,
@@ -335,9 +334,9 @@ fun HistoryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(22.dp))
-                GlassDialogActions {
-                    DialogSecondaryButton(text = "取消", onClick = { viewModel.cancelDelete() })
-                    DialogDangerButton(text = "删除", onClick = { viewModel.confirmDelete() })
+                DialogActions {
+                    DialogSecondaryAction(text = "取消", onClick = { viewModel.cancelDelete() })
+                    DialogDestructiveAction(text = "删除", onClick = { viewModel.confirmDelete() })
                 }
             }
         }

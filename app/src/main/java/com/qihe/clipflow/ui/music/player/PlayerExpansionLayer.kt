@@ -7,19 +7,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -28,14 +21,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
-import com.qihe.clipflow.ui.component.GlassStyle
 import kotlin.math.roundToInt
 
 internal fun playerContainerBounds(start: Rect, end: Rect, progress: Float): Rect {
@@ -69,64 +54,8 @@ internal class PlayerRevealShape(
     private val cornerRadius: Dp,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        RoundedRectangle(cornerRadius.coerceAtLeast(0.dp), RoundedCornerStyle.Continuous)
+        RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
             .createOutline(bounds.size, layoutDirection, density)
-}
-
-@Composable
-internal fun PlayerExpansionGlass(
-    bounds: Rect,
-    corner: Dp,
-    backdrop: Backdrop,
-    glassStyle: GlassStyle,
-    coverUrl: String?,
-    progress: Float,
-) {
-    val density = LocalDensity.current
-    val glass = glassStyle.card
-    val shape = RoundedRectangle(corner, RoundedCornerStyle.Continuous)
-    val isDark = androidx.compose.material3.MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val scrim = if (isDark) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.28f)
-    androidx.compose.foundation.layout.Box(
-        Modifier
-            .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
-            .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    colorControls(contrast = glassStyle.contrast, saturation = 1.45f)
-                    if (glass.extraBlur > 0f) blur(glass.extraBlur.dp.toPx())
-                    lens(glass.lensBlur.dp.toPx(), glass.refraction.dp.toPx())
-                },
-                onDrawSurface = { drawRect(scrim) },
-            )
-            .clip(shape),
-    ) {
-        val reveal = playerRevealAlpha(progress)
-        if (coverUrl != null) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = reveal }
-                    .blur(48.dp),
-            )
-        }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = reveal * 0.30f),
-                        Color.Black.copy(alpha = reveal * 0.68f),
-                        Color.Black.copy(alpha = reveal * 0.90f),
-                    ),
-                ),
-            ),
-        )
-    }
 }
 
 @Composable
@@ -147,6 +76,6 @@ internal fun SharedPlayerCover(
         modifier = Modifier
             .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
             .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
-            .clip(RoundedRectangle(corner, RoundedCornerStyle.Continuous)),
+            .clip(RoundedCornerShape(corner)),
     )
 }

@@ -26,10 +26,10 @@ import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.preferences.LyricSettings
 import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
 import com.qihe.clipflow.ui.component.clipFlowOverscroll
-import com.qihe.clipflow.ui.component.LiquidToggle
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
-import com.qihe.clipflow.ui.components.GlassCard
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
+import com.qihe.clipflow.ui.components.AppSwitch
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
+import com.qihe.clipflow.ui.components.ContentGroup
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -70,10 +70,10 @@ fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
             .clipFlowOverscroll(pageScrollState)
             .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
+            .padding(top = TOP_BAR_CONTENT_START_DP.dp, bottom = 100.dp),
     ) {
         SectionHeader("播放器背景")
-        GlassCard(Modifier.fillMaxWidth()) {
+        ContentGroup(Modifier.fillMaxWidth()) {
             LyricToggle(
                 "AMLL 流体动画",
                 if (background == PlayerBackgroundMode.FLUID) "使用官方 AMLL 动态背景" else "当前使用封面模糊背景",
@@ -84,7 +84,7 @@ fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
         }
         Spacer(Modifier.height(16.dp))
         SectionHeader("歌词外观")
-        GlassCard(Modifier.fillMaxWidth()) {
+        ContentGroup(Modifier.fillMaxWidth()) {
             Text("AMLL 逐字歌词", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -107,7 +107,7 @@ fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
         }
         Spacer(Modifier.height(16.dp))
         SectionHeader("歌词动效")
-        GlassCard(Modifier.fillMaxWidth()) {
+        ContentGroup(Modifier.fillMaxWidth()) {
             LyricToggle("弹簧动画", "使用 AMLL 的物理弹簧跟随播放行", settings.spring) {
                 viewModel.update(settings.copy(spring = it))
             }
@@ -121,7 +121,7 @@ fun LyricSettingsScreen(viewModel: LyricSettingsViewModel = viewModel()) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        DialogSecondaryButton("恢复默认播放器设置", {
+        DialogSecondaryAction("恢复默认播放器设置", {
             viewModel.reset()
             viewModel.updateBackground(PlayerBackgroundMode.COVER_BLUR)
         }, Modifier.fillMaxWidth())
@@ -135,7 +135,7 @@ private fun LyricToggle(title: String, description: String, checked: Boolean, on
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LiquidToggle(checked, onChange)
+        AppSwitch(checked, onChange)
     }
 }
 

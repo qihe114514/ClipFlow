@@ -18,12 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
-import com.qihe.clipflow.ui.components.GlassIconButton
-import com.qihe.clipflow.ui.components.GlassTextField
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
+import com.qihe.clipflow.ui.components.IconActionButton
+import com.qihe.clipflow.ui.components.AppTextField
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 
@@ -38,7 +38,7 @@ fun AddPlaylistDialog(viewModel: MusicViewModel) {
     val uiState by viewModel.uiState.collectAsState()
 
     Dialog(onDismissRequest = { if (!uiState.adding) viewModel.showAddDialog(false) }) {
-        GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+        DialogSurface(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = ClipFlowIcons.Plus,
@@ -57,14 +57,14 @@ fun AddPlaylistDialog(viewModel: MusicViewModel) {
             Spacer(Modifier.height(14.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassTextField(
+                AppTextField(
                     value = uiState.addUrl,
                     onValueChange = viewModel::onAddUrlChange,
                     placeholder = "https://music.163.com/playlist?id=...",
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                GlassIconButton(
+                IconActionButton(
                     icon = ClipFlowIcons.Paste,
                     contentDescription = "粘贴",
                     onClick = viewModel::pasteAddUrl,
@@ -82,12 +82,12 @@ fun AddPlaylistDialog(viewModel: MusicViewModel) {
             }
 
             Spacer(Modifier.height(20.dp))
-            GlassDialogActions {
-                DialogSecondaryButton(
+            DialogActions {
+                DialogSecondaryAction(
                     text = "取消",
                     onClick = { if (!uiState.adding) viewModel.showAddDialog(false) },
                 )
-                LiquidButton(
+                AppButton(
                     onClick = viewModel::addPlaylistByUrl,
                     enabled = !uiState.adding,
                     tint = NeteaseAccent,
@@ -125,7 +125,7 @@ fun RenamePlaylistDialog(
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+        DialogSurface(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = ClipFlowIcons.FileText,
@@ -152,16 +152,16 @@ fun RenamePlaylistDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
             Spacer(Modifier.height(12.dp))
-            GlassTextField(
+            AppTextField(
                 value = input,
                 onValueChange = onInputChange,
                 placeholder = card.originalName,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
-            GlassDialogActions {
-                DialogSecondaryButton(text = "取消", onClick = onDismiss)
-                LiquidButton(
+            DialogActions {
+                DialogSecondaryAction(text = "取消", onClick = onDismiss)
+                AppButton(
                     onClick = onConfirm,
                     tint = NeteaseAccent,
                     contentPadding = PaddingValues(horizontal = 18.dp),

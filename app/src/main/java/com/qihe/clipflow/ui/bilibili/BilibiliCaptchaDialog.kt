@@ -21,8 +21,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.qihe.clipflow.data.bilibili.BilibiliCaptchaChallenge
 import com.qihe.clipflow.data.bilibili.BilibiliCaptchaResult
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogCard
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogSurface
 import org.json.JSONObject
 
 @Composable
@@ -40,7 +40,7 @@ fun BilibiliCaptchaDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        GlassDialogCard(
+        DialogSurface(
             modifier = Modifier.fillMaxWidth(0.92f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
         ) {
@@ -72,7 +72,7 @@ fun BilibiliCaptchaDialog(
                 modifier = Modifier.fillMaxWidth().height(340.dp)
             )
             androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-            DialogSecondaryButton(text = "取消", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            DialogSecondaryAction(text = "取消", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
     }
     DisposableEffect(bridge) {

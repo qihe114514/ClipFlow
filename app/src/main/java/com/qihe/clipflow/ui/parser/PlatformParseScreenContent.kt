@@ -26,13 +26,13 @@ import com.qihe.clipflow.data.api.model.ContentItem
 import com.qihe.clipflow.data.repository.DouyinParseRoute
 import com.qihe.clipflow.ui.components.DownloadOptionsCard
 import com.qihe.clipflow.ui.components.DownloadProgressDialog
-import com.qihe.clipflow.ui.components.GlassButton
-import com.qihe.clipflow.ui.components.GlassCard
-import com.qihe.clipflow.ui.components.GlassTextField
+import com.qihe.clipflow.ui.components.PrimaryActionButton
+import com.qihe.clipflow.ui.components.ContentGroup
+import com.qihe.clipflow.ui.components.AppTextField
 import com.qihe.clipflow.ui.components.ParseInfoCard
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.component.LiquidButtonTint
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.AppButtonTint
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 
 /** Shared parser-page layout. Platform screens only provide labels, color, and actions. */
@@ -62,7 +62,7 @@ fun PlatformParseScreenContent(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp + 10.dp,
+                top = TOP_BAR_CONTENT_START_DP.dp + 10.dp,
                 bottom = 100.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -157,9 +157,9 @@ fun PlatformParseInputCard(
     onClearOrPaste: (hasInput: Boolean) -> Unit,
     onParse: () -> Unit
 ) {
-    GlassCard {
+    ContentGroup {
         Column {
-            GlassTextField(
+            AppTextField(
                 value = inputUrl,
                 onValueChange = onUrlChange,
                 placeholder = placeholder,
@@ -171,13 +171,13 @@ fun PlatformParseInputCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val hasInput = inputUrl.isNotBlank()
-                com.qihe.clipflow.ui.components.GlassIconButton(
+                com.qihe.clipflow.ui.components.IconActionButton(
                     icon = if (hasInput) ClipFlowIcons.Close else ClipFlowIcons.Paste,
                     contentDescription = if (hasInput) "清空" else "粘贴",
                     onClick = { onClearOrPaste(hasInput) },
                     size = 44.dp,
                 )
-                GlassButton(
+                PrimaryActionButton(
                     text = if (isParsing) "解析中..." else "开始解析",
                     onClick = onParse,
                     enabled = !isParsing && hasInput,
@@ -191,7 +191,7 @@ fun PlatformParseInputCard(
 
 @Composable
 private fun ParseErrorCard(message: String) {
-    GlassCard {
+    ContentGroup {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -214,7 +214,7 @@ private fun ParseErrorCard(message: String) {
 
 @Composable
 private fun ParseLoadingCard(accent: Color) {
-    GlassCard {
+    ContentGroup {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally

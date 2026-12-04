@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.history
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -12,9 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.qihe.clipflow.data.local.HistoryEntity
-import com.qihe.clipflow.ui.components.GlassCard
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.components.TypeBadge
 import com.qihe.clipflow.ui.theme.DouyinAccent
@@ -52,14 +52,20 @@ fun HistoryItemCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    GlassCard(modifier = modifier.combinedClickable(onClick = onTap, onLongClick = onLongPress)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (isSelectionMode) {
-                Checkbox(checked = isSelected, onCheckedChange = { onTap() }, modifier = Modifier.size(24.dp))
+                Checkbox(checked = isSelected, onCheckedChange = { onTap() })
                 Spacer(Modifier.width(8.dp))
             }
             Box(
-                modifier = Modifier.size(56.dp).clip(RoundedRectangle(12.dp, RoundedCornerStyle.Continuous))
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -120,6 +126,7 @@ fun HistoryItemCard(
                 Icon(ClipFlowIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f), modifier = Modifier.size(20.dp))
             }
         }
+        HorizontalDivider(modifier = Modifier.padding(start = 70.dp))
     }
 }
 

@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import com.qihe.clipflow.util.AppHttp
 import android.content.Context
 import android.content.Intent
@@ -18,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,11 +51,11 @@ import com.qihe.clipflow.data.api.model.DouyinStatistics
 import com.qihe.clipflow.ui.theme.ImageTypeBadge
 import com.qihe.clipflow.ui.theme.LiveTypeBadge
 import com.qihe.clipflow.ui.theme.VideoTypeBadge
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.DialogPrimaryButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.DialogPrimaryAction
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,7 +95,7 @@ fun ParseInfoCard(
     }
     if (showSaveDialog) {
         Dialog(onDismissRequest = { showSaveDialog = false }) {
-            GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+            DialogSurface(modifier = Modifier.fillMaxWidth()) {
                 Text("保存封面到相册？", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -104,9 +104,9 @@ fun ParseInfoCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(22.dp))
-                GlassDialogActions {
-                    DialogSecondaryButton(text = "不了", onClick = { showSaveDialog = false })
-                    DialogPrimaryButton(
+                DialogActions {
+                    DialogSecondaryAction(text = "不了", onClick = { showSaveDialog = false })
+                    DialogPrimaryAction(
                         text = "保存",
                         onClick = {
                             showSaveDialog = false
@@ -118,13 +118,13 @@ fun ParseInfoCard(
         }
     }
 
-    GlassCard(modifier = modifier) {
+    ContentGroup(modifier = modifier) {
         Column {
             if (cover.isNotEmpty()) {
                 AsyncImage(
                     model = ImageRequest.Builder(context).data(cover).crossfade(true).build(),
                     contentDescription = "封面：点击预览，长按保存图片",
-                    modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedRectangle(12.dp, RoundedCornerStyle.Continuous)).combinedClickable(
+                    modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
                         onClick = { if (availablePreviewItems.isNotEmpty()) showMediaPreview = true },
                         onLongClick = { showSaveDialog = true }
                     ),
@@ -166,7 +166,7 @@ private fun ExpandableDescription(desc: String, isExpanded: Boolean, onExpandedC
             modifier = Modifier.weight(1f)
         )
         if (isOverflowed || isExpanded) {
-            LiquidButton(onClick = { onExpandedChange(!isExpanded) }, modifier = Modifier.widthIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+            AppButton(onClick = { onExpandedChange(!isExpanded) }, modifier = Modifier.widthIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
                 Text(if (isExpanded) "收起" else "展开", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -199,7 +199,7 @@ private fun ParseAuthorRow(authorName: String, authorAvatar: String, contentType
         }
         if (shareUrl.isNotEmpty()) {
             Spacer(Modifier.weight(1f))
-            LiquidButton(
+            AppButton(
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(shareUrl))) },
                 modifier = Modifier.size(32.dp),
                 contentPadding = PaddingValues(0.dp),

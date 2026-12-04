@@ -57,12 +57,12 @@ import com.qihe.clipflow.data.bilibili.generateBilibiliQrBitmap
 import com.qihe.clipflow.data.bilibili.isBilibiliPhoneValid
 import com.qihe.clipflow.data.bilibili.isBilibiliSmsCodeValid
 import com.qihe.clipflow.data.bilibili.BilibiliApiClient
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.DialogDangerButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
-import com.qihe.clipflow.ui.components.GlassIconButton
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.DialogDestructiveAction
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
+import com.qihe.clipflow.ui.components.IconActionButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,13 +76,13 @@ fun BilibiliAccountAction() {
     val account = BilibiliSessionStore.session()?.account
 
     if (account?.avatar.isNullOrBlank()) {
-        GlassIconButton(
+        IconActionButton(
             icon = ClipFlowIcons.Account,
             contentDescription = "Bilibili account",
             onClick = { if (account == null) showLogin = true else showAccount = true },
         )
     } else {
-        LiquidButton(
+        AppButton(
             onClick = { showAccount = true },
             modifier = Modifier.size(40.dp),
             surfaceColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f),
@@ -200,7 +200,7 @@ private fun BilibiliLoginDialog(onSuccess: () -> Unit, onDismiss: () -> Unit) {
             dismissOnClickOutside = false
         )
     ) {
-        GlassDialogCard(
+        DialogSurface(
             modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = dialogHeight),
             contentPadding = PaddingValues(20.dp),
         ) {
@@ -288,8 +288,8 @@ private fun BilibiliLoginDialog(onSuccess: () -> Unit, onDismiss: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                GlassDialogActions {
-                    DialogSecondaryButton(text = "取消", onClick = onDismiss)
+                DialogActions {
+                    DialogSecondaryAction(text = "取消", onClick = onDismiss)
                 }
             }
         }
@@ -354,7 +354,7 @@ private fun PhoneLoginContent(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("短信验证码") },
             trailingIcon = {
-                LiquidButton(
+                AppButton(
                     onClick = onRequestSms,
                     enabled = !isSendingSms && smsCountdown == 0,
                     contentPadding = PaddingValues(horizontal = 8.dp),
@@ -366,7 +366,7 @@ private fun PhoneLoginContent(
             singleLine = true
         )
         errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LiquidButton(
+        AppButton(
             onClick = onLogin,
             enabled = !isSendingSms && !isLoggingIn,
             modifier = Modifier.fillMaxWidth()
@@ -410,7 +410,7 @@ private fun QrLoginContent(
             Icon(ClipFlowIcons.QrCode, contentDescription = null)
             Spacer(Modifier.width(10.dp))
             Text("使用 B 站手机客户端扫码登录", modifier = Modifier.weight(1f))
-            GlassIconButton(
+            IconActionButton(
                 icon = ClipFlowIcons.Refresh,
                 contentDescription = "刷新二维码",
                 onClick = onRefresh,
@@ -428,7 +428,7 @@ private fun QrLoginContent(
         }
         Text("${status} · ${remainingSeconds}s", style = MaterialTheme.typography.bodyMedium)
         errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LiquidButton(onClick = onRefresh) { Text("刷新二维码") }
+        AppButton(onClick = onRefresh) { Text("刷新二维码") }
     }
 }
 
@@ -439,7 +439,7 @@ private fun BilibiliAccountDialog(
     onLogout: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+        DialogSurface(modifier = Modifier.fillMaxWidth()) {
             Text(account.name, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -448,9 +448,9 @@ private fun BilibiliAccountDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(20.dp))
-            GlassDialogActions {
-                DialogSecondaryButton(text = "关闭", onClick = onDismiss)
-                DialogDangerButton(text = "退出登录", onClick = onLogout)
+            DialogActions {
+                DialogSecondaryAction(text = "关闭", onClick = onDismiss)
+                DialogDestructiveAction(text = "退出登录", onClick = onLogout)
             }
         }
     }

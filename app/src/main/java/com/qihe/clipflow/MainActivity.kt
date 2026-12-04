@@ -8,13 +8,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import com.kyant.shapes.Capsule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,12 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.navigation.ClipFlowNavHost
-import com.qihe.clipflow.ui.components.DialogDangerButton
-import com.qihe.clipflow.ui.components.DialogPrimaryButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
-import com.qihe.clipflow.ui.component.IntensityPreset
+import com.qihe.clipflow.ui.components.DialogDestructiveAction
+import com.qihe.clipflow.ui.components.DialogPrimaryAction
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.ClipFlowTheme
 import com.qihe.clipflow.ui.theme.ThemeMode
@@ -63,16 +62,11 @@ class MainActivity : ComponentActivity() {
             val preferences = remember { AppPreferences(applicationContext) }
             val themeModeKey by preferences.themeMode.collectAsState(initial = ThemeMode.SYSTEM.key)
             val dynamicColor by preferences.dynamicColor.collectAsState(initial = true)
-            val wallpaperUri by preferences.wallpaperUri.collectAsState(initial = "")
-            val wallpaperOpacityKey by preferences.wallpaperOpacityPreset.collectAsState(initial = IntensityPreset.MEDIUM.key)
-            val wallpaperEnabled = IntensityPreset.fromKey(wallpaperOpacityKey) != IntensityPreset.OFF
             val isSystemDark = isSystemInDarkTheme()
             val privacyAgreed by preferences.privacyAgreed.collectAsState(initial = false)
             ClipFlowTheme(
                 darkTheme = resolveDarkTheme(ThemeMode.fromKey(themeModeKey), isSystemDark),
                 dynamicColor = dynamicColor,
-                wallpaperUri = wallpaperUri,
-                wallpaperEnabled = wallpaperEnabled,
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     // 合规：同意隐私政策前不发起任何网络请求（含更新检查）。
@@ -125,7 +119,7 @@ private fun StartupUpdateCheck() {
                 if (!downloadState.isDownloading) updateInfo = null
             }
         ) {
-            GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+            DialogSurface(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Icon(
                         imageVector = ClipFlowIcons.Refresh,
@@ -162,7 +156,7 @@ private fun StartupUpdateCheck() {
                         progress = { downloadState.progress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Capsule()),
+                            .clip(CircleShape),
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -179,14 +173,14 @@ private fun StartupUpdateCheck() {
                     )
                 }
                 Spacer(Modifier.height(22.dp))
-                GlassDialogActions {
+                DialogActions {
                     when {
                         downloadedApk != null -> {
-                            DialogSecondaryButton(
+                            DialogSecondaryAction(
                                 text = "稍后",
                                 onClick = { updateInfo = null },
                             )
-                            DialogPrimaryButton(
+                            DialogPrimaryAction(
                                 text = "安装更新",
                                 onClick = {
                                     downloadedApk?.let { file ->
@@ -205,7 +199,7 @@ private fun StartupUpdateCheck() {
                             )
                         }
                         downloadState.isDownloading -> {
-                            DialogDangerButton(
+                            DialogDestructiveAction(
                                 text = "取消下载",
                                 onClick = {
                                     downloadJob?.cancel()
@@ -217,11 +211,11 @@ private fun StartupUpdateCheck() {
                             )
                         }
                         else -> {
-                            DialogSecondaryButton(
+                            DialogSecondaryAction(
                                 text = "稍后",
                                 onClick = { updateInfo = null },
                             )
-                            DialogPrimaryButton(
+                            DialogPrimaryAction(
                                 text = "下载更新",
                                 onClick = {
                                     downloadError = null

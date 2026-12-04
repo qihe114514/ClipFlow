@@ -1,56 +1,33 @@
 # ClipFlow Visual Identity
 
-## Style Prompt
+## Product and use scene
 
-A practical Android media utility presented through liquid glass: real app captures, translucent surfaces, wallpaper-driven color, and restrained motion. The interface should read as fast and precise, while small-screen text and controls stay legible over photographic wallpapers.
+ClipFlow turns a shared video or music link into a clear preview, a download choice, and a saved local file. People use it one-handed while moving between a social app and ClipFlow, so the interface should make link entry, platform recognition, and download status immediately legible.
 
-The reference is the running app, not an invented concept screen. Every promo frame should be traceable to a real ClipFlow screen at the current version.
+## Visual direction
 
-## Visual System
-
-- **Surface**: Kyant Backdrop glass for the top bar, bottom bar, cards, dialogs, download panels and controls. Dialogs and sheets render their own local backdrop; they never sample the activity behind their window.
-- **Shape**: continuous-curvature (G2 / squircle) corners for cards, inputs, thumbnails, dialogs and grouped containers. No mixed rounded-rectangle styles.
-- **Icons**: Lucide line icons at a 24dp / 2dp-stroke rhythm for interface actions. The bottom bar uses line-drawn Douyin and Bilibili brand glyphs at the same weight; home and history cards use filled brand marks for recognition.
-- **Color**: dynamic color extracted from the visible wallpaper. With the wallpaper off, Android 12+ falls back to system Monet while Android 10 / 11 uses the built-in brand palette. Platform accents remain recognizable: Douyin cyan, Xiaohongshu red, Bilibili blue.
-- **Wallpaper**: user images sit behind the UI with adjustable opacity and contrast. When the wallpaper is off, cards become solid theme surfaces with a subtle solid border for contrast.
-- **Motion**: parallax between primary tabs, scale/fade for secondary pages, spring feedback on tab icons, press feedback on cards, and predictive-back transitions on Android 14+. Motion should explain hierarchy, not decorate idle screens.
-
-## Colors
-
-- `#0B0D14` — dark canvas
-- `#6B9DFC` — ClipFlow blue
-- `#9B7BFC` — ClipFlow purple
-- `#00D4D4` — Douyin accent
-- `#FF3B5C` — Xiaohongshu accent
-- `#00A1D6` — Bilibili accent
-
-Dynamic color may replace the blue/purple pair on themed screens; keep platform accents stable.
-
-## Typography
-
-- System sans-serif stack (Roboto / device default).
-- Semibold display text for page titles and card headings; regular body and captions.
-- No condensed, decorative or all-caps display faces.
-- Text over wallpapers uses adaptive glass chips or a local scrim, never a bare shadow.
+- **Structure:** Material 3 app bars, navigation, text fields, buttons, dialogs, sheets, and touch feedback. Glasmio grouped lists organize compact preference and destination rows.
+- **Surfaces:** use the app background and standard tonal surfaces. Reserve contained surfaces for media previews, the mini player, and temporary download status. Decorative blur, refraction, and scene sampling are not part of the app interface.
+- **Shape:** Material theme shapes for buttons, fields, sheets, and dialogs. Use restrained rounded corners on media artwork and thumbnails.
+- **Color:** use Material color roles and Android 12+ dynamic color when enabled. Preserve recognizable Douyin cyan, Xiaohongshu red, Bilibili blue, and NetEase Music red for platform-specific information.
+- **Typography:** Roboto through the Material type scale. Establish hierarchy with size and weight, not decorative shadows or condensed display text.
+- **Icons:** Lucide line icons at a consistent 24dp rhythm, with dedicated platform marks where recognition matters.
+- **Motion:** keep page transitions and the mini-player expansion tied to user navigation. Use short fades for transient status and respect system animation settings.
 
 ## Layout
 
-- 20dp page gutters; grouped cards separated by section labels with glass chips.
-- Buttons keep at least 8dp spacing from adjacent controls; primary actions span the content width.
-- Bottom bar respects gesture navigation insets and stays readable over bright wallpapers.
-- Secondary pages use a back affordance in the top-left and a single right-aligned action cluster.
+- Use edge-to-edge layout with status, navigation, display-cutout, and keyboard insets respected.
+- Keep the 3-destination navigation bar on compact screens and retain the user's saved destination order.
+- Use vertical lists for settings, history, music collections, and results. Separate related rows with spacing or dividers rather than stacked cards.
+- Maintain a 48dp minimum interactive area and leave room for system text scaling.
+- Give the parser input and its primary action the first visual priority. Show platform recognition directly below the input.
 
-## Screenshot and Capture Rules
+## Accessibility and states
 
-- Capture at a mainstream 1.5K profile: `1272 × 2772`, `450 dpi` (OnePlus 15-class panel), then downscale to 1000px width for the repository.
-- Keep the status bar and system insets in frame; do not crop the app UI to hide content.
-- Use a user-owned or self-created wallpaper only; the repository demo uses a generated abstract gradient. Avoid private links, account names, cookies, avatars and notification content.
-- Prefer empty or demo states over real personal history.
+- Controls need clear labels and descriptions, visible disabled states, and accessible selected states.
+- Loading, empty, error, and completed download states use concise text and standard progress indicators.
+- Light and dark themes use Material color roles. Dynamic color can be turned off from Appearance settings.
 
-## What NOT to Do
+## Third-party attribution
 
-- Do not use a generic blue gradient as the entire background.
-- Do not invent screens, features or measurements that contradict the Android app.
-- Do not stretch, crop or fake device frames.
-- Do not use oversized text that covers the interface.
-- Do not show private links, account data, cookies or tokens.
+Glasmio is licensed under Apache-2.0. Its published `THIRD_PARTY_NOTICES.md` attributes included adaptations from AndroidLiquidGlass, Capsule, Shapes, and other projects. ClipFlow no longer declares those Kyant artifacts directly and no longer contains their copied local renderer files. Those upstream adaptations still arrive inside Glasmio as its notices describe.

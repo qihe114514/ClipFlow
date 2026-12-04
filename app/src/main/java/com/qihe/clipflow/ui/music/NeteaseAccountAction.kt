@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.rememberAsyncImagePainter
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.DialogDangerButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
-import com.qihe.clipflow.ui.components.GlassIconButton
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.DialogDestructiveAction
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
+import com.qihe.clipflow.ui.components.IconActionButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 
@@ -55,13 +55,13 @@ fun NeteaseAccountAction() {
     val account = uiState.account
 
     if (account?.avatarUrl.isNullOrBlank()) {
-        GlassIconButton(
+        IconActionButton(
             icon = ClipFlowIcons.Account,
             contentDescription = "网易云账号",
             onClick = { if (account == null) showLogin = true else showAccount = true },
         )
     } else {
-        LiquidButton(
+        AppButton(
             onClick = { showAccount = true },
             modifier = Modifier.size(40.dp),
             surfaceColor = Color.Black.copy(alpha = 0.30f),
@@ -92,7 +92,7 @@ fun NeteaseAccountAction() {
 
     if (showAccount && account != null) {
         Dialog(onDismissRequest = { showAccount = false }) {
-            GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+            DialogSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         painter = rememberAsyncImagePainter(account.avatarUrl),
@@ -113,9 +113,9 @@ fun NeteaseAccountAction() {
                     )
                 }
                 Spacer(Modifier.height(20.dp))
-                GlassDialogActions {
-                    DialogSecondaryButton(text = "关闭", onClick = { showAccount = false })
-                    DialogDangerButton(
+                DialogActions {
+                    DialogSecondaryAction(text = "关闭", onClick = { showAccount = false })
+                    DialogDestructiveAction(
                         text = "退出登录",
                         onClick = {
                             viewModel.logout()

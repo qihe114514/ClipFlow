@@ -28,7 +28,7 @@ import com.qihe.clipflow.data.api.model.ContentItem
 import com.qihe.clipflow.data.api.model.ContentType
 import com.qihe.clipflow.data.api.model.VideoBackupItem
 import com.qihe.clipflow.util.DownloadState
-import com.qihe.clipflow.ui.component.LiquidButton
+import com.qihe.clipflow.ui.components.AppButton
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 
 @Composable
@@ -40,7 +40,7 @@ fun DownloadOptionsCard(
     onDownloadBackupUrl: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    GlassCard(modifier = modifier) {
+    ContentGroup(modifier = modifier) {
         Column {
             Text("下载选项", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
@@ -51,7 +51,7 @@ fun DownloadOptionsCard(
                     state = downloadStates[item.id],
                     onDownload = { onDownload(item) }
                 )
-                if (index < items.lastIndex) DashedDivider(modifier = Modifier.padding(vertical = 4.dp))
+                if (index < items.lastIndex) SectionDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
 
             if (videoBackups.isNotEmpty()) {
@@ -96,7 +96,7 @@ private fun DownloadOptionRow(item: ContentItem, state: DownloadState?, onDownlo
                 )
             }
             else -> {
-                LiquidButton(onClick = onDownload) { Text("下载", fontWeight = FontWeight.SemiBold) }
+                AppButton(onClick = onDownload) { Text("下载", fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -113,8 +113,8 @@ private fun BackupDownloadOptions(
         animationSpec = com.qihe.clipflow.ui.theme.ClipFlowMotion.settleSpring(),
         label = "backupChevron",
     )
-    DashedDivider(modifier = Modifier.padding(vertical = 4.dp))
-    LiquidButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+    SectionDivider(modifier = Modifier.padding(vertical = 4.dp))
+    AppButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
         Icon(
             imageVector = ClipFlowIcons.ChevronDown,
             contentDescription = null,
@@ -139,7 +139,7 @@ private fun BackupDownloadOptions(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    LiquidButton(onClick = { backup.url?.let { onDownloadBackupUrl?.invoke(it, parts.firstOrNull() ?: "备用") } }) {
+                    AppButton(onClick = { backup.url?.let { onDownloadBackupUrl?.invoke(it, parts.firstOrNull() ?: "备用") } }) {
                         Text("下载", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     }
                 }

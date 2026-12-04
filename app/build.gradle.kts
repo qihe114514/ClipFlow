@@ -35,14 +35,14 @@ val clipFlowReleaseKeystore = listOf(
 android {
     namespace = "com.qihe.clipflow"
     compileSdk = 37
-    compileSdkMinor = 0
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.qihe.clipflow"
-        minSdk = 29
+        minSdk = 31
         targetSdk = 37
-        versionCode = 123
-        versionName = "4.9.0"
+        versionCode = 128
+        versionName = "5.0.2"
         buildConfigField("String", "DOUYIN_API_KEY", "\"$douyinApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -93,7 +93,7 @@ android {
 configurations.configureEach {
     resolutionStrategy.eachDependency {
         if (requested.group == "org.jetbrains.kotlin" && requested.name.startsWith("kotlin-stdlib")) {
-            useVersion("2.3.10")
+            useVersion("2.4.21")
         }
     }
 }
@@ -110,7 +110,7 @@ dependencies {
     implementation("com.umeng.umsdk:asms:1.8.2")
 
     // Compose BOM
-    val composeBom = platform("androidx.compose:compose-bom:2026.05.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
 
     // Core
@@ -119,7 +119,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.0")
-    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
 
     // Compose
     implementation("androidx.compose.foundation:foundation")
@@ -131,6 +131,7 @@ dependencies {
 
     // Lucide icon set (ISC) — unified 24dp stroke iconography across the app
     implementation("com.composables:icons-lucide:1.1.0")
+    implementation("io.github.neoruaa.glasmio:glasmio-ui:0.1.6")
 
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.8.9")
@@ -154,10 +155,6 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.4")
     ksp("androidx.room:room-compiler:2.8.4")
 
-    // Progressive backdrop blur
-    implementation("io.github.kyant0:backdrop:2.0.0")
-    implementation("io.github.kyant0:shapes:1.2.0")
-
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
@@ -166,9 +163,6 @@ dependencies {
 
     // Browser (CustomTabs)
     implementation("androidx.browser:browser:1.8.0")
-
-    // Palette extraction for wallpaper-derived dynamic colors
-    implementation("androidx.palette:palette-ktx:1.0.0")
 
     // Coil
     implementation("io.coil-kt:coil-compose:2.6.0")

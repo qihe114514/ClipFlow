@@ -27,10 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.qihe.clipflow.ui.components.DialogPrimaryButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
+import com.qihe.clipflow.ui.components.DialogPrimaryAction
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
 
 private const val UMENG_POLICY_URL = "https://www.umeng.com/page/policy"
 
@@ -48,7 +48,7 @@ fun PrivacyConsentDialog(
             dismissOnClickOutside = viewOnly
         )
     ) {
-        GlassDialogCard(
+        DialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.85f),
@@ -131,18 +131,18 @@ fun PrivacyConsentDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (viewOnly) {
-                    DialogPrimaryButton(
+                    DialogPrimaryAction(
                         text = "关闭",
                         onClick = { onDisagree?.invoke() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    GlassDialogActions {
-                        DialogSecondaryButton(
+                    DialogActions {
+                        DialogSecondaryAction(
                             text = "不同意",
                             onClick = { onDisagree?.invoke() },
                         )
-                        DialogPrimaryButton(
+                        DialogPrimaryAction(
                             text = "同意",
                             onClick = { onAgree?.invoke() },
                         )

@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.settings
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import android.widget.Toast
 import com.qihe.clipflow.BuildConfig
 import android.app.Application
@@ -42,8 +44,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.navigation.BottomNavItem
 import com.qihe.clipflow.navigation.Screen
@@ -51,15 +51,14 @@ import com.qihe.clipflow.navigation.bottomNavItems
 import com.qihe.clipflow.navigation.orderedBottomNavItems
 import com.qihe.clipflow.util.CacheCleaner
 import com.qihe.clipflow.ui.components.ClipFlowSectionHeader
-import com.qihe.clipflow.ui.components.GlassCard
+import com.qihe.clipflow.ui.components.ContentGroup
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
-import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
 import com.qihe.clipflow.ui.component.SecondaryPageSection
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
 import com.qihe.clipflow.ui.component.clipFlowOverscroll
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.GlassIconButton
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.IconActionButton
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
@@ -159,15 +158,15 @@ fun SettingsScreen(
             .clipFlowOverscroll(pageScrollState)
             .verticalScroll(pageScrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp, bottom = 100.dp),
+            .padding(top = TOP_BAR_CONTENT_START_DP.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         SectionHeader(title = "外观与播放")
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(0)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(0)) {
             SettingsLinkRow(
                 icon = ClipFlowIcons.Palette,
-                title = "壁纸与玻璃效果",
-                subtitle = "壁纸、模糊、折射与显示风格",
+                title = "外观",
+                subtitle = "浅色、深色与系统动态配色",
                 onClick = { navController.navigate(Screen.Personalization.route) },
             )
             SettingsDivider()
@@ -180,14 +179,14 @@ fun SettingsScreen(
         }
 
         SectionHeader(title = "导航")
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(1)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(1)) {
             Column {
                 Text("启动后显示", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("home" to "主页", "video" to "视频", "music" to "音乐").forEach { (key, label) ->
                         val selected = uiState.defaultPage == key
-                        LiquidButton(
+                        AppButton(
                             onClick = { viewModel.setDefaultPage(key) },
                             modifier = Modifier.weight(1f),
                             tint = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
@@ -214,7 +213,7 @@ fun SettingsScreen(
         }
 
         SectionHeader(title = "下载与存储")
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(2)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(2)) {
             Column {
                 PathRow(ClipFlowIcons.Video, "视频保存位置",
                     rememberDestinationLabel(uiState.videoSavePath, "Movies/ClipFlow（默认）"),
@@ -236,7 +235,7 @@ fun SettingsScreen(
                         Text(if (clearingCache) "正在清理…" else CacheCleaner.formatSize(cacheSize),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    LiquidButton(
+                    AppButton(
                         onClick = {
                             clearingCache = true
                             scope.launch {
@@ -256,7 +255,7 @@ fun SettingsScreen(
         }
 
         SectionHeader(title = "支持")
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(3)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(3)) {
             SettingsLinkRow(
                 icon = ClipFlowIcons.Info,
                 title = "关于 ClipFlow",
@@ -332,7 +331,7 @@ private fun BottomBarOrderEditor(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedRectangle(22.dp, RoundedCornerStyle.Continuous),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
         ) {
             Row(
@@ -412,7 +411,7 @@ private fun BottomBarOrderTile(
     onMoveLeft: (() -> Unit)?,
     onMoveRight: (() -> Unit)?,
 ) {
-    val shape = remember { RoundedRectangle(16.dp, RoundedCornerStyle.Continuous) }
+    val shape = remember { RoundedCornerShape(16.dp) }
     var previousIndex by remember { mutableIntStateOf(index) }
     var lastDragTranslation by remember { mutableFloatStateOf(0f) }
     var releasing by remember { mutableStateOf(false) }
@@ -545,7 +544,7 @@ private fun BottomBarOrderTile(
 @Composable
 private fun SettingsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Surface(
-        shape = RoundedRectangle(12.dp, RoundedCornerStyle.Continuous),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
         modifier = Modifier.size(40.dp),
     ) {
@@ -648,7 +647,7 @@ private fun PathRow(
             )
         }
         Spacer(Modifier.width(6.dp))
-        LiquidButton(
+        AppButton(
             onClick = onCustomize,
             modifier = Modifier.size(36.dp),
             surfaceColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
@@ -662,7 +661,7 @@ private fun PathRow(
             )
         }
         Spacer(Modifier.width(6.dp))
-        LiquidButton(
+        AppButton(
             onClick = onReset,
             modifier = Modifier.size(36.dp),
             surfaceColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),

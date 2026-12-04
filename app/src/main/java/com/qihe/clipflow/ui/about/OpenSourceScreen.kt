@@ -22,10 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
-import com.qihe.clipflow.ui.components.GlassCard
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
+import com.qihe.clipflow.ui.components.ContentGroup
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
-import com.qihe.clipflow.ui.components.withAdaptiveTitleShadow
 import com.qihe.clipflow.ui.component.clipFlowOverscroll
 import com.qihe.clipflow.ui.component.secondaryPageEntrance
 
@@ -42,7 +41,7 @@ fun OpenSourceScreen() {
             .padding(horizontal = 20.dp)
             // 应用是 edge-to-edge 的，末尾内容必须让出系统导航栏，否则最后一段被压住。
             .padding(
-                top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp,
+                top = TOP_BAR_CONTENT_START_DP.dp,
                 bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -57,7 +56,7 @@ fun OpenSourceScreen() {
             index = 1,
             icon = ClipFlowIcons.Library,
             title = "第三方库",
-            body = "本应用使用 Jetpack Compose、Material 3、AndroidX、Navigation Compose、Room、DataStore、Media3、Retrofit、OkHttp、Gson、Coil、Accompanist、Lucide 图标（ISC License）和友盟 SDK 等开源或第三方组件。歌词使用官方 Apple Music-like Lyrics Core 0.6.0（AGPL-3.0），完整对应源码、构建脚本与许可随项目 third_party/amll 提供；动态图标交互参考 lucide-animated（MIT）。各组件版权归原作者所有。"
+            body = "本应用使用 Jetpack Compose、Material 3、Glasmio（Apache-2.0）、AndroidX、Navigation Compose、Room、DataStore、Media3、Retrofit、OkHttp、Gson、Coil、Accompanist、Lucide 图标（ISC License）和友盟 SDK 等组件。Glasmio 发布包中的 THIRD_PARTY_NOTICES.md 列明部分材质与交互实现改编自 AndroidLiquidGlass、Capsule 和 Shapes 等 Apache-2.0 项目。歌词使用官方 Apple Music-like Lyrics Core 0.6.0（AGPL-3.0），对应源码、构建脚本与许可随项目 third_party/amll 提供；动态图标交互参考 lucide-animated（MIT）。"
         )
         OpenSourceSection(
             index = 2,
@@ -90,11 +89,11 @@ fun OpenSourceScreen() {
             body = "本项目按现状提供，不保证第三方平台接口、资源链接或登录服务持续可用，也不保证所有内容都能解析或下载。平台规则、版权归属和内容访问权限由相应平台及内容权利人决定。"
         )
 
-        GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(7)) {
+        ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(7)) {
             Column {
                 Text(
                     text = "项目仓库",
-                    style = MaterialTheme.typography.titleSmall.withAdaptiveTitleShadow(),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(10.dp))
@@ -116,7 +115,7 @@ private fun OpenSourceSection(
     title: String,
     body: String,
 ) {
-    GlassCard(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(index)) {
+    ContentGroup(modifier = Modifier.fillMaxWidth().secondaryPageEntrance(index)) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),

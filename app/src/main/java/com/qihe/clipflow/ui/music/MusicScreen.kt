@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.music
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,18 +23,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,16 +51,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import com.qihe.clipflow.data.music.MusicCollection
 import com.qihe.clipflow.data.music.MusicTrack
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.component.liquid.PROGRESSIVE_TOPBAR_CONTENT_START_DP
-import com.qihe.clipflow.ui.components.GlassButton
-import com.qihe.clipflow.ui.components.GlassCard
-import com.qihe.clipflow.ui.components.GlassIconButton
-import com.qihe.clipflow.ui.components.GlassTextField
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.navigation.TOP_BAR_CONTENT_START_DP
+import com.qihe.clipflow.ui.components.PrimaryActionButton
+import com.qihe.clipflow.ui.components.ContentGroup
+import com.qihe.clipflow.ui.components.IconActionButton
+import com.qihe.clipflow.ui.components.AppTextField
 import com.qihe.clipflow.ui.components.rememberNotificationPermissionRequest
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
@@ -75,7 +72,7 @@ import kotlinx.coroutines.flow.map
  * 1. 常驻搜索框：歌名 / 歌手 / 专辑名，或任意网易云链接。链接只「查看」内容，
  *    不会把歌单收藏到首页——收藏是加号的职责，两者意图不同。
  * 2. 未登录时一条登录提示。
- * 3. 歌单卡片墙：账号歌单在前、自己添加的在后，最后是液态玻璃加号按钮。
+ * 3. 歌单列表：账号歌单与本地收藏使用同一行样式，便于快速浏览。
  * 4. 长按歌单：自己添加的可多选删除，所有歌单都可加本地备注名。
  */
 @Composable
@@ -194,9 +191,9 @@ fun MusicScreen(
 /** 常驻搜索框。 */
 @Composable
 private fun SearchBar(uiState: MusicUiState, viewModel: MusicViewModel) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    ContentGroup(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlassTextField(
+            AppTextField(
                 value = uiState.input,
                 onValueChange = viewModel::onInputChange,
                 placeholder = "搜索歌曲 / 歌手 / 专辑，或粘贴链接",
@@ -204,14 +201,14 @@ private fun SearchBar(uiState: MusicUiState, viewModel: MusicViewModel) {
             )
             Spacer(Modifier.width(8.dp))
             val hasInput = uiState.input.isNotBlank()
-            GlassIconButton(
+            IconActionButton(
                 icon = if (hasInput) ClipFlowIcons.Close else ClipFlowIcons.Paste,
                 contentDescription = if (hasInput) "清空" else "粘贴",
                 onClick = { if (hasInput) viewModel.clearInput() else viewModel.pasteFromClipboard() },
                 size = 44.dp,
             )
             Spacer(Modifier.width(8.dp))
-            GlassIconButton(
+            IconActionButton(
                 icon = ClipFlowIcons.Music,
                 contentDescription = "搜索",
                 onClick = viewModel::submit,
@@ -221,7 +218,7 @@ private fun SearchBar(uiState: MusicUiState, viewModel: MusicViewModel) {
     }
 }
 
-/** 歌单卡片墙。 */
+/** 搜索、账号和歌单使用同一条纵向信息流。 */
 @Composable
 private fun PlaylistHome(
     uiState: MusicUiState,
@@ -229,43 +226,38 @@ private fun PlaylistHome(
     playerError: String?,
     onLoginClick: () -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+    LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 20.dp,
             end = 20.dp,
-            top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp + 10.dp,
+            top = TOP_BAR_CONTENT_START_DP.dp + 10.dp,
             bottom = 170.dp,
         ),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        // 搜索框永远在最上方。
-        item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
-            SearchBar(uiState, viewModel)
-        }
+        item(key = "search") { SearchBar(uiState, viewModel) }
 
         if (!uiState.isLoggedIn) {
-            item(key = "login", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "login") {
                 LoginPromptCard(onLoginClick)
             }
         }
 
         if (uiState.playlistSelectionMode) {
-            item(key = "selection", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "selection") {
                 PlaylistSelectionBar(uiState, viewModel)
             }
         }
 
         uiState.playlistError?.let { message ->
-            item(key = "playlist_error", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "playlist_error") {
                 MusicErrorCard(message, onRetry = viewModel::refreshAccountPlaylists)
             }
         }
 
         if (uiState.searching || uiState.playlistsLoading) {
-            item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "loading") {
                 MusicLoadingCard(
                     text = if (uiState.playlistsLoading && !uiState.searching) {
                         "正在获取账号歌单..."
@@ -277,74 +269,86 @@ private fun PlaylistHome(
         }
 
         uiState.error?.let { message ->
-            item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "error") {
                 MusicErrorCard(message, onRetry = viewModel::submit)
             }
         }
 
         playerError?.let { message ->
-            item(key = "player_error", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "player_error") {
                 MusicErrorCard("播放失败：$message")
             }
         }
 
-        // 搜索结果优先展示，避免被歌单盖住。
         if (uiState.results.isNotEmpty()) {
-            item(key = "result_header", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "result_header") {
                 ResultHeader(uiState, viewModel)
             }
-            // 批量操作栏必须在首页也出现：搜索结果里的行是可勾选的，
-            // 没有这条栏的话勾选之后无处执行，用户只能一首一首点下载。
-            item(key = "result_actions", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "result_actions") {
                 ResultActionsBar(uiState, viewModel)
             }
-            items(
-                items = uiState.results,
-                key = { track -> "result_${track.id}" },
-                span = { GridItemSpan(maxLineSpan) },
-            ) { track ->
-                MusicTrackRow(
-                    track = track,
-                    selected = track.id in uiState.selectedIds,
-                    downloaded = track.id in uiState.downloadedIds,
-                    onClick = { viewModel.toggleSelect(track.id) },
-                    onPlay = { viewModel.playTrack(track, uiState.results) },
-                    onDownload = { viewModel.downloadTrack(track) },
-                    onPlayNext = { viewModel.playNext(track) },
-                )
+            itemsIndexed(uiState.results, key = { _, track -> "result_${track.id}" }) { index, track ->
+                Column {
+                    MusicTrackRow(
+                        track = track,
+                        selected = track.id in uiState.selectedIds,
+                        downloaded = track.id in uiState.downloadedIds,
+                        onClick = { viewModel.toggleSelect(track.id) },
+                        onPlay = { viewModel.playTrack(track, uiState.results) },
+                        onDownload = { viewModel.downloadTrack(track) },
+                        onPlayNext = { viewModel.playNext(track) },
+                    )
+                    if (index < uiState.results.lastIndex) {
+                        HorizontalDivider(modifier = Modifier.padding(start = 68.dp))
+                    }
+                }
             }
         } else {
-            itemsIndexed(uiState.playlists, key = { _, card -> card.key }) { _, card ->
-                PlaylistTile(
+            item(key = "playlist_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("歌单", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${uiState.playlists.size} 个",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (uiState.playlists.any { !it.fromAccount }) {
+                        TextButton(onClick = viewModel::enterSortMode) { Text("排序") }
+                    }
+                }
+            }
+
+            itemsIndexed(uiState.playlists, key = { _, card -> card.key }) { index, card ->
+                PlaylistRow(
                     card = card,
                     selectionMode = uiState.playlistSelectionMode,
                     selected = card.id in uiState.selectedPlaylistIds,
                     onClick = {
-                        if (uiState.playlistSelectionMode) {
-                            viewModel.togglePlaylistSelection(card.id)
-                        } else {
-                            viewModel.openPlaylist(card)
-                        }
+                        if (uiState.playlistSelectionMode) viewModel.togglePlaylistSelection(card.id)
+                        else viewModel.openPlaylist(card)
                     },
                     onLongPress = {
-                        if (!uiState.playlistSelectionMode) {
-                            viewModel.openPlaylistMenu(card)
-                        }
+                        if (!uiState.playlistSelectionMode) viewModel.openPlaylistMenu(card)
                     },
-                    onRename = { viewModel.startRename(card) },
+                    onOptions = { viewModel.openPlaylistMenu(card) },
                 )
+                if (index < uiState.playlists.lastIndex) {
+                    HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                }
             }
-            // 加号永远排在最后。
-            item(key = "add") {
-                AddTile(onClick = { viewModel.showAddDialog(true) })
-            }
+
+            item(key = "add") { AddPlaylistRow(onClick = { viewModel.showAddDialog(true) }) }
         }
     }
 }
 
 @Composable
 private fun LoginPromptCard(onLoginClick: () -> Unit) {
-    GlassCard {
+    ContentGroup {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = ClipFlowIcons.Account,
@@ -365,7 +369,7 @@ private fun LoginPromptCard(onLoginClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            GlassButton(text = "登录", onClick = onLoginClick, containerColor = NeteaseAccent)
+            PrimaryActionButton(text = "登录", onClick = onLoginClick, containerColor = NeteaseAccent)
         }
     }
 }
@@ -373,7 +377,7 @@ private fun LoginPromptCard(onLoginClick: () -> Unit) {
 /** 多选态操作条：全选 / 删除 / 退出。账号歌单不参与删除。 */
 @Composable
 private fun PlaylistSelectionBar(uiState: MusicUiState, viewModel: MusicViewModel) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    ContentGroup(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "已选 ${uiState.selectedPlaylistIds.size} 个",
@@ -381,7 +385,7 @@ private fun PlaylistSelectionBar(uiState: MusicUiState, viewModel: MusicViewMode
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            LiquidButton(
+            AppButton(
                 onClick = viewModel::selectAllPlaylists,
                 height = 32.dp,
                 contentPadding = PaddingValues(horizontal = 10.dp),
@@ -389,7 +393,7 @@ private fun PlaylistSelectionBar(uiState: MusicUiState, viewModel: MusicViewMode
                 Text("全选", style = MaterialTheme.typography.labelSmall)
             }
             Spacer(Modifier.width(6.dp))
-            LiquidButton(
+            AppButton(
                 onClick = viewModel::deleteSelectedPlaylists,
                 enabled = uiState.deletableSelected.isNotEmpty(),
                 height = 32.dp,
@@ -398,7 +402,7 @@ private fun PlaylistSelectionBar(uiState: MusicUiState, viewModel: MusicViewMode
                 Text("删除", style = MaterialTheme.typography.labelSmall)
             }
             Spacer(Modifier.width(6.dp))
-            GlassIconButton(
+            IconActionButton(
                 icon = ClipFlowIcons.Close,
                 contentDescription = "退出多选",
                 onClick = viewModel::togglePlaylistSelectionMode,
@@ -410,133 +414,77 @@ private fun PlaylistSelectionBar(uiState: MusicUiState, viewModel: MusicViewMode
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistTile(
+private fun PlaylistRow(
     card: PlaylistCard,
     selectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
-    onRename: () -> Unit,
+    onOptions: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.combinedClickable(
-            onClick = onClick,
-            onLongClick = onLongPress,
-        ),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedRectangle(16.dp, RoundedCornerStyle.Continuous))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
+        if (selectionMode) {
+            Checkbox(checked = selected, onCheckedChange = { onClick() })
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))) {
             AsyncImage(
                 model = card.coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (selected) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(NeteaseAccent.copy(alpha = 0.45f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ClipFlowIcons.Check,
-                        contentDescription = "已选",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-            }
-            // 账号歌单角标：提示它来自账号同步，不能删除。
-            if (card.fromAccount) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedRectangle(8.dp, RoundedCornerStyle.Continuous))
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = "账号",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                }
-            }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
             Text(
                 text = card.name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
-            if (!selectionMode) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onRename),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ClipFlowIcons.FileText,
-                        contentDescription = "备注名",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = listOfNotNull(
+                    card.trackCount.takeIf { it > 0 }?.let { "$it 首" },
+                    card.creator.takeIf { it.isNotBlank() },
+                    if (card.fromAccount) "网易云账号" else if (card.isAlbum) "专辑" else "已添加",
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(
-            text = buildString {
-                if (card.trackCount > 0) append("${card.trackCount} 首")
-                if (card.creator.isNotBlank()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(card.creator)
-                }
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (!selectionMode) {
+            IconActionButton(
+                icon = ClipFlowIcons.Settings,
+                contentDescription = "歌单选项",
+                onClick = onOptions,
+            )
+        }
     }
 }
 
-/** 加号：液态玻璃按钮。 */
 @Composable
-private fun AddTile(onClick: () -> Unit) {
-    Box(
+private fun AddPlaylistRow(onClick: () -> Unit) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedRectangle(16.dp, RoundedCornerStyle.Continuous))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)),
-        contentAlignment = Alignment.Center,
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiquidButton(
-            onClick = onClick,
-            modifier = Modifier.size(64.dp),
-            surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Icon(
-                imageVector = ClipFlowIcons.Plus,
-                contentDescription = "添加歌单",
-                tint = NeteaseAccent,
-                modifier = Modifier.size(30.dp),
-            )
-        }
+        Icon(ClipFlowIcons.Plus, contentDescription = null, tint = NeteaseAccent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
+        Text("添加歌单或专辑", style = MaterialTheme.typography.bodyLarge, color = NeteaseAccent)
     }
 }
 
@@ -553,7 +501,7 @@ private fun CollectionTracks(
         contentPadding = PaddingValues(
             start = 20.dp,
             end = 20.dp,
-            top = PROGRESSIVE_TOPBAR_CONTENT_START_DP.dp + 10.dp,
+            top = TOP_BAR_CONTENT_START_DP.dp + 10.dp,
             bottom = 170.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -605,7 +553,7 @@ private fun CollectionHeader(
     onPlayAll: () -> Unit,
     onDownloadAll: () -> Unit,
 ) {
-    GlassCard {
+    ContentGroup {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = collection.coverUrl,
@@ -613,7 +561,7 @@ private fun CollectionHeader(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(84.dp)
-                    .clip(RoundedRectangle(14.dp, RoundedCornerStyle.Continuous)),
+                    .clip(RoundedCornerShape(14.dp)),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -634,7 +582,7 @@ private fun CollectionHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            GlassIconButton(
+            IconActionButton(
                 icon = ClipFlowIcons.Back,
                 contentDescription = "返回歌单",
                 onClick = onBack,
@@ -643,12 +591,12 @@ private fun CollectionHeader(
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LiquidButton(onClick = onPlayAll, modifier = Modifier.weight(1f)) {
+            AppButton(onClick = onPlayAll, modifier = Modifier.weight(1f)) {
                 Icon(ClipFlowIcons.Play, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("播放全部", style = MaterialTheme.typography.labelLarge)
             }
-            LiquidButton(onClick = onDownloadAll, modifier = Modifier.weight(1f), tint = NeteaseAccent) {
+            AppButton(onClick = onDownloadAll, modifier = Modifier.weight(1f), tint = NeteaseAccent) {
                 Icon(ClipFlowIcons.Download, null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("下载全部", style = MaterialTheme.typography.labelLarge, color = Color.White)
@@ -659,7 +607,7 @@ private fun CollectionHeader(
 
 @Composable
 private fun ResultHeader(uiState: MusicUiState, viewModel: MusicViewModel) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    ContentGroup(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = ClipFlowIcons.Music,
@@ -674,7 +622,7 @@ private fun ResultHeader(uiState: MusicUiState, viewModel: MusicViewModel) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            GlassIconButton(
+            IconActionButton(
                 icon = ClipFlowIcons.Close,
                 contentDescription = "关闭搜索结果",
                 onClick = viewModel::clearInput,
@@ -686,7 +634,7 @@ private fun ResultHeader(uiState: MusicUiState, viewModel: MusicViewModel) {
 
 @Composable
 private fun ResultActionsBar(uiState: MusicUiState, viewModel: MusicViewModel) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    ContentGroup(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -702,21 +650,21 @@ private fun ResultActionsBar(uiState: MusicUiState, viewModel: MusicViewModel) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            LiquidButton(
+            AppButton(
                 onClick = viewModel::selectAll,
                 height = 34.dp,
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Text("全选", style = MaterialTheme.typography.labelMedium)
             }
-            LiquidButton(
+            AppButton(
                 onClick = viewModel::enqueueSelected,
                 height = 34.dp,
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Text("加入队列", style = MaterialTheme.typography.labelMedium)
             }
-            LiquidButton(
+            AppButton(
                 onClick = viewModel::downloadSelected,
                 enabled = !uiState.batch.running,
                 height = 34.dp,
@@ -744,7 +692,7 @@ private fun MusicTrackRow(
     onPlayNext: (() -> Unit)? = null,
     isPlaying: Boolean = false,
 ) {
-    GlassCard(
+    ContentGroup(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
@@ -752,7 +700,7 @@ private fun MusicTrackRow(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedRectangle(10.dp, RoundedCornerStyle.Continuous)),
+                    .clip(RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
@@ -805,50 +753,26 @@ private fun MusicTrackRow(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onPlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ClipFlowIcons.Play,
-                    contentDescription = "播放",
-                    tint = NeteaseAccent,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            IconActionButton(
+                icon = ClipFlowIcons.Play,
+                contentDescription = "播放",
+                onClick = onPlay,
+                tint = NeteaseAccent,
+            )
             if (onPlayNext != null) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onPlayNext),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ClipFlowIcons.Playlist,
-                        contentDescription = "下一首播放",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onDownload),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ClipFlowIcons.Download,
-                    contentDescription = "下载",
+                IconActionButton(
+                    icon = ClipFlowIcons.Playlist,
+                    contentDescription = "下一首播放",
+                    onClick = onPlayNext,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
                 )
             }
+            IconActionButton(
+                icon = ClipFlowIcons.Download,
+                contentDescription = "下载",
+                onClick = onDownload,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -859,7 +783,7 @@ private fun BatchProgressCard(
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    ContentGroup(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -887,7 +811,7 @@ private fun BatchProgressCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    GlassIconButton(
+                    IconActionButton(
                         icon = ClipFlowIcons.Close,
                         contentDescription = "关闭",
                         onClick = onDismiss,
@@ -911,7 +835,7 @@ private fun BatchProgressCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    LiquidButton(onClick = onCancel, height = 30.dp) {
+                    AppButton(onClick = onCancel, height = 30.dp) {
                         Text("取消", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -930,7 +854,7 @@ private fun BatchProgressCard(
 
 @Composable
 private fun MusicLoadingCard(text: String = "正在获取音乐数据...") {
-    GlassCard {
+    ContentGroup {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
@@ -949,7 +873,7 @@ private fun MusicLoadingCard(text: String = "正在获取音乐数据...") {
 
 @Composable
 private fun MusicErrorCard(message: String, onRetry: (() -> Unit)? = null) {
-    GlassCard {
+    ContentGroup {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = ClipFlowIcons.Error,
@@ -965,7 +889,7 @@ private fun MusicErrorCard(message: String, onRetry: (() -> Unit)? = null) {
                 modifier = Modifier.weight(1f),
             )
             if (onRetry != null) {
-                LiquidButton(onClick = onRetry, height = 30.dp) {
+                AppButton(onClick = onRetry, height = 30.dp) {
                     Text("重试", style = MaterialTheme.typography.labelSmall)
                 }
             }

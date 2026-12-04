@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.music
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -41,12 +43,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.DialogSecondaryButton
-import com.qihe.clipflow.ui.components.GlassDialogActions
-import com.qihe.clipflow.ui.components.GlassDialogCard
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.DialogSecondaryAction
+import com.qihe.clipflow.ui.components.DialogActions
+import com.qihe.clipflow.ui.components.DialogSurface
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.theme.NeteaseAccent
 import kotlin.math.roundToInt
@@ -66,7 +66,7 @@ fun PlaylistActionMenu(
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+        DialogSurface(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = card.name,
                 style = MaterialTheme.typography.titleMedium,
@@ -89,8 +89,8 @@ fun PlaylistActionMenu(
             MenuRow(ClipFlowIcons.Sliders, "调整顺序", "长按拖动排序", onSort)
 
             Spacer(Modifier.height(20.dp))
-            GlassDialogActions {
-                DialogSecondaryButton(text = "取消", onClick = onDismiss)
+            DialogActions {
+                DialogSecondaryAction(text = "取消", onClick = onDismiss)
             }
         }
     }
@@ -103,12 +103,12 @@ private fun MenuRow(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    GlassDialogCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+    DialogSurface(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
         Box {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedRectangle(12.dp, RoundedCornerStyle.Continuous))
+                    .clip(RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -127,7 +127,7 @@ private fun MenuRow(
             Box(
                 Modifier
                     .matchParentSize()
-                    .clip(RoundedRectangle(12.dp, RoundedCornerStyle.Continuous))
+                    .clip(RoundedCornerShape(12.dp))
                     .then(Modifier.clickable(onClick = onClick)),
             )
         }
@@ -160,7 +160,7 @@ fun PlaylistSortSheet(
     val moveRef by rememberUpdatedState(onMove)
 
     Dialog(onDismissRequest = onDismiss) {
-        GlassDialogCard(modifier = Modifier.fillMaxWidth()) {
+        DialogSurface(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(ClipFlowIcons.Sliders, null, tint = NeteaseAccent, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -192,7 +192,7 @@ fun PlaylistSortSheet(
                                     scaleY = 1.02f
                                 }
                             }
-                            .clip(RoundedRectangle(12.dp, RoundedCornerStyle.Continuous))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (isDragging) {
                                     NeteaseAccent.copy(alpha = 0.14f)
@@ -251,7 +251,7 @@ fun PlaylistSortSheet(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(RoundedRectangle(8.dp, RoundedCornerStyle.Continuous))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         )
                         Spacer(Modifier.width(10.dp))
@@ -286,8 +286,8 @@ fun PlaylistSortSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            GlassDialogActions {
-                LiquidButton(onClick = onDismiss, tint = NeteaseAccent) { Text("完成") }
+            DialogActions {
+                AppButton(onClick = onDismiss, tint = NeteaseAccent) { Text("完成") }
             }
         }
     }

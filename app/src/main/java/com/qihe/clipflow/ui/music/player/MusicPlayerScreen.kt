@@ -1,5 +1,7 @@
 package com.qihe.clipflow.ui.music.player
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,15 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import coil.compose.AsyncImage
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import com.qihe.clipflow.data.music.player.MusicPlayer
 import com.qihe.clipflow.data.music.player.PlayerUiState
 import com.qihe.clipflow.data.music.player.RepeatMode
 import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.preferences.PlayerBackgroundMode
-import com.qihe.clipflow.ui.component.LiquidButton
-import com.qihe.clipflow.ui.components.GlassIconButton
+import com.qihe.clipflow.ui.components.AppButton
+import com.qihe.clipflow.ui.components.IconActionButton
 import com.qihe.clipflow.ui.icons.AnimatedIcon
 import com.qihe.clipflow.ui.icons.AnimatedPlayPauseIcon
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
@@ -128,7 +128,7 @@ fun MusicPlayerScreen(
                 .padding(horizontal = 24.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlassIconButton(ClipFlowIcons.ChevronDown, "收起播放器", onBack)
+                IconActionButton(ClipFlowIcons.ChevronDown, "收起播放器", onBack)
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("正在播放", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
@@ -145,7 +145,7 @@ fun MusicPlayerScreen(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                GlassIconButton(ClipFlowIcons.Playlist, "播放队列", onClick = { showQueue = true })
+                IconActionButton(ClipFlowIcons.Playlist, "播放队列", onClick = { showQueue = true })
             }
             Spacer(Modifier.height(20.dp))
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -165,7 +165,7 @@ fun MusicPlayerScreen(
                         }
                         .onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }
                         .blur(if (lyricsVisible) 4.dp else 0.dp)
-                        .clip(RoundedRectangle(20.dp, RoundedCornerStyle.Continuous))
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable { onLyricsVisibilityChange(true) },
                 )
             }
@@ -178,7 +178,7 @@ fun MusicPlayerScreen(
                     Text(track?.artists.orEmpty(), color = Color.White.copy(alpha = 0.62f), fontSize = 15.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                GlassIconButton(
+                IconActionButton(
                     icon = if (lyricsVisible) ClipFlowIcons.Image else ClipFlowIcons.FileText,
                     contentDescription = if (lyricsVisible) "显示封面" else "显示歌词",
                     onClick = { onLyricsVisibilityChange(!lyricsVisible) },
@@ -241,7 +241,7 @@ private fun QueueSheet(
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.72f)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f), RoundedRectangle(24.dp, RoundedCornerStyle.Continuous))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f), RoundedCornerShape(24.dp))
                 .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -249,17 +249,17 @@ private fun QueueSheet(
                 Spacer(Modifier.width(8.dp))
                 Text("播放队列 · ${state.queue.size} 首", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (state.queue.size > state.currentIndex + 1) {
-                    LiquidButton(onClick = onClearUpcoming, height = 30.dp) { Text("清空后续", style = MaterialTheme.typography.labelSmall) }
+                    AppButton(onClick = onClearUpcoming, height = 30.dp) { Text("清空后续", style = MaterialTheme.typography.labelSmall) }
                     Spacer(Modifier.width(8.dp))
                 }
-                GlassIconButton(ClipFlowIcons.Close, "关闭队列", onDismiss, size = 32.dp)
+                IconActionButton(ClipFlowIcons.Close, "关闭队列", onDismiss, size = 32.dp)
             }
             Spacer(Modifier.height(10.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(state.queue, key = { _, track -> track.stableKey }) { index, track ->
                     val isCurrent = index == state.currentIndex
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedRectangle(12.dp, RoundedCornerStyle.Continuous))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .background(if (isCurrent) NeteaseAccent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable { onPlayAt(index) }.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -271,7 +271,7 @@ private fun QueueSheet(
                                 color = if (isCurrent) NeteaseAccent else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.artists, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        GlassIconButton(ClipFlowIcons.Close, "从队列移除", { onRemove(index) }, size = 30.dp)
+                        IconActionButton(ClipFlowIcons.Close, "从队列移除", { onRemove(index) }, size = 30.dp)
                     }
                 }
             }
@@ -298,7 +298,7 @@ private fun PlayerProgress(positionMs: Long, durationMs: Long, onSeekFraction: (
 
 @Composable
 private fun PlayPauseButton(isPlaying: Boolean, isLoading: Boolean, onClick: () -> Unit) {
-    LiquidButton(onClick, enabled = true, modifier = Modifier.size(72.dp), surfaceColor = Color.White.copy(alpha = 0.92f), contentPadding = PaddingValues(0.dp)) {
+    AppButton(onClick, enabled = true, modifier = Modifier.size(72.dp), surfaceColor = Color.White.copy(alpha = 0.92f), contentPadding = PaddingValues(0.dp)) {
         if (isLoading && !isPlaying) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp, color = Color.Black)
         else AnimatedPlayPauseIcon(isPlaying, if (isPlaying) "暂停" else "播放", Modifier.size(30.dp), Color.Black)
     }

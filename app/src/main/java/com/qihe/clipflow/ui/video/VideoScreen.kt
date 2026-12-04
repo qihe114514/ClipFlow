@@ -37,9 +37,9 @@ import com.qihe.clipflow.data.preferences.AppPreferences
 import com.qihe.clipflow.data.repository.PlatformMatcher
 import com.qihe.clipflow.data.repository.SupportedPlatform
 import com.qihe.clipflow.ui.components.TutorialOverlay
-import com.qihe.clipflow.ui.component.LiquidButton
+import com.qihe.clipflow.ui.components.AppButton
 import com.qihe.clipflow.ui.components.DownloadProgressDialog
-import com.qihe.clipflow.ui.components.GlassCard
+import com.qihe.clipflow.ui.components.ContentGroup
 import com.qihe.clipflow.ui.components.rememberNotificationPermissionRequest
 import com.qihe.clipflow.ui.icons.ClipFlowIcons
 import com.qihe.clipflow.ui.parser.ParsePageUiState
@@ -165,7 +165,7 @@ internal fun platformLabel(platform: SupportedPlatform?): String = when (platfor
 /** 输入框下方的识别提示：说明当前链接会自动交给哪个平台解析。 */
 @Composable
 private fun PlatformDetectHint(input: String, detected: SupportedPlatform?) {
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    ContentGroup(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +202,7 @@ private fun BilibiliOptions(
     if (details == null) return
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (details.parts.size > 1) {
-            GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+            ContentGroup(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
                 Text("选集", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -215,7 +215,7 @@ private fun BilibiliOptions(
                 }
             }
         }
-        GlassCard {
+        ContentGroup {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("可用清晰度", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 details.qualities.forEachIndexed { index, quality ->
@@ -236,7 +236,7 @@ private fun BilibiliOptions(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         } else {
-                            LiquidButton(onClick = { onDownloadQuality(index) }) {
+                            AppButton(onClick = { onDownloadQuality(index) }) {
                                 Text("下载 MP4")
                             }
                         }
